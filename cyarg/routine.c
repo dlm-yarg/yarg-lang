@@ -283,7 +283,6 @@ void op_close_upvalues(ObjRoutine* routine) {
     routineMutexEnter(routine);
     closeUpvalues(routine, routine->stackTopIndex - 1);
     routineMutexLeave(routine);
-    pop(routine);
     TR_EXIT(0);
     RS_EXIT(0);
 }

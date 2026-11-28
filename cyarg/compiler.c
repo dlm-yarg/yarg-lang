@@ -1109,6 +1109,7 @@ static void generateStmtClassDeclaration(ObjStmtClassDeclaration* decl) {
         beginScope();
         ObjString* super = copyString("super", 5);
         push(current->context, STRING_VAL(super));
+        tempRootPop();
         addLocal(super);
         defineVariable(0);
 

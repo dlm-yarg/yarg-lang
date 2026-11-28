@@ -886,9 +886,6 @@ InterpretResult run(ObjRoutine* routine) {
             case OP_GET_GLOBAL: {
                 vm_mutex_enter_blocking(&vm.env);
                 ObjString* name = READ_STRING();
-                if (strcmp("getRawHostArgument", name->chars) ==0) {
-                    name=name;
-                }
                 ValueCell cell;
                 if (!keyValueStoreGet(&vm.globals, name, &cell)) {
                     runtimeError(routine, "Undefined variable (OP_GET_GLOBAL) '%s'.", name->chars);
@@ -1286,6 +1283,7 @@ InterpretResult run(ObjRoutine* routine) {
                     return INTERPRET_RUNTIME_ERROR;
                 } else {
                     runtimeError(routine, "Error: %s", valueToString(errorValue)->chars);
+                    tempRootPop();
                 }
                 TR_EXIT(0);
                 return INTERPRET_RUNTIME_ERROR;

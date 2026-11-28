@@ -1015,7 +1015,7 @@ static ObjExpr* parsePrecedence(ObjParser* parser, Precedence precedence) {
 static ObjExpr* expression(ObjParser* parser) {
     WN_ENTRY;
     ObjExpr* e = parsePrecedence(parser, PREC_ASSIGNMENT);
-    WN_EXIT(1);
+    WN_EXIT(e != 0);
     return e;
 }
 
@@ -1029,7 +1029,7 @@ static ObjStmtExpression* expressionStatement(ObjParser* parser, ObjType type, b
         }
     } else {
         stmt->expression = expression(parser);
-        popWorkingNode(parser);
+        if (stmt->expression != 0) popWorkingNode(parser);
         consume(parser, TOKEN_SEMICOLON, msg);
     }
     WN_EXIT(1);
@@ -1294,6 +1294,7 @@ static ObjStmtClassDeclaration* classDeclaration(ObjParser* parser) {
     if (match(parser, TOKEN_LESS)) {
         consume(parser, TOKEN_IDENTIFIER, "Expect superclass name.");
         decl->superclass = variable(parser, false);
+        popWorkingNode(parser);
 
         if (tokenIdentifiersEqual(&className, &parser->previous)) {
             error(parser, "A class can't inherit from itself.");
