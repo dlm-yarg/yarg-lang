@@ -1202,13 +1202,13 @@ static ObjStmtFor* forStatement(ObjParser* parser) {
 
     if (!match(parser, TOKEN_SEMICOLON)) {
         loop->condition = expression(parser);
-        popWorkingNode(parser);
+        if (loop->condition != 0) popWorkingNode(parser);
         consume(parser, TOKEN_SEMICOLON, "Expect ';' after loop condition.");
     }
 
     if (!match(parser, TOKEN_RIGHT_PAREN)) {
         loop->loopExpression = expression(parser);
-        popWorkingNode(parser);
+        if (loop->loopExpression != 0) popWorkingNode(parser);
         consume(parser, TOKEN_RIGHT_PAREN, "Expect ')' after for clauses.");
     }
 
