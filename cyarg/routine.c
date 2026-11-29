@@ -549,6 +549,7 @@ void push(ObjRoutine* routine, Value value) {
         routine=routine;
     }
     bool addStack = false;
+    bool overflow;
     routineMutexEnter(routine);
     ValueCell* nextSlot = slot(routine, routine->stackTopIndex);
 
@@ -558,11 +559,16 @@ void push(ObjRoutine* routine, Value value) {
 
     if ((routine->stackTopIndex + 1) / SLICE_MAX + 1 > routine->sliceCount) {
         addStack = routine->addSlice != 0;
-        if (!addStack) {
-            runtimeError(routine, "Fixed Value stack size exceeded.");
-        }
+        overflow = !addStack;
+    } else {
+        overflow = false;
     }
     routineMutexLeave(routine);
+
+    if (overflow) {
+        runtimeError(routine, "Fixed Value stack size exceeded.");
+        return;
+    }
 
     void *newObjArray = 0;
     int newCapacity;
@@ -587,11 +593,16 @@ void push(ObjRoutine* routine, Value value) {
         enlargeDynamicObjArray(&routine->additionalSlicesArray, newObjArray, newCapacity);
     }
     if (addStack && routine->addSlice) {
-        if (!routine->addSlice(routine, newSlice)) {
-            runtimeError(routine, "Value stack size exceeded.");
-        }
+        overflow = !routine->addSlice(routine, newSlice);
+    } else {
+        overflow = false;
     }
     routineMutexLeave(routine);
+
+    if (overflow) {
+        runtimeError(routine, "Value stack size exceeded.");
+        return;
+    }
 
     if (addStack) {
         tempRootPop(); // newSlice
