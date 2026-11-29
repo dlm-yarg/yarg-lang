@@ -255,7 +255,6 @@ ObjExprSuper* newExprSuper(ObjRoutine* routine, const char* name, int nameLength
     tempRootPop(); // expr
     expr->name = copyString(name, nameLength);
     tempRootPop(); // expr->name
-    pop(routine);
     TR_EXIT(0);
     RS_EXIT(1);
     return expr;

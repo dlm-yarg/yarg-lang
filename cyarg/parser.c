@@ -325,10 +325,10 @@ static ObjExpr* super_(ObjParser* parser, bool canAssign) {
     consume(parser, TOKEN_DOT, "Expect '.' after 'super'.");
     consume(parser, TOKEN_IDENTIFIER, "Expect superclass method name.");
     ObjExprSuper* super_ = newExprSuper(parser->context, parser->previous.start, parser->previous.length);
-    pushWorkingNode(parser, (Obj*)super_);
 
     if (match(parser, TOKEN_LEFT_PAREN)) {
         super_->call = newExprCall();
+        tempRootPop();
         expressionList(parser, &super_->call->arguments);
     }
     WN_EXIT(1);
@@ -988,27 +988,30 @@ static ObjExpr* parsePrecedence(ObjParser* parser, Precedence precedence) {
     bool canAssign = precedence <= PREC_ASSIGNMENT;
 
     ObjExpr* expr = prefixRule(parser, canAssign);
-    parser->prevExpr = expr;
-    if (expr == 0) {
-        push(parser->context, NIL_VAL);
-    }
+    if (expr != 0) {
 
-    ObjExpr** cursor = &expr->nextExpr;
-    while (precedence <= getRule(parser->current.type)->precedence) {
-        advance(parser);
-        AstParseFn infixRule = getRule(parser->previous.type)->infix;
-        *cursor = infixRule(parser, canAssign);
-        parser->prevExpr = *cursor;
-        cursor = &(*cursor)->nextExpr;
-        popWorkingNode(parser);
-    }
+        parser->prevExpr = expr;
+        if (expr == 0) {
+            push(parser->context, NIL_VAL);
+        }
 
-    if (canAssign && match(parser, TOKEN_EQUAL)) {
-        error(parser, "Invalid assignment target.");
-    }
+        ObjExpr** cursor = &expr->nextExpr;
+        while (precedence <= getRule(parser->current.type)->precedence) {
+            advance(parser);
+            AstParseFn infixRule = getRule(parser->previous.type)->infix;
+            *cursor = infixRule(parser, canAssign);
+            parser->prevExpr = *cursor;
+            cursor = &(*cursor)->nextExpr;
+            popWorkingNode(parser);
+        }
 
-    parser->prevExpr = NULL;
-    WN_EXIT(1);
+        if (canAssign && match(parser, TOKEN_EQUAL)) {
+            error(parser, "Invalid assignment target.");
+        }
+
+        parser->prevExpr = NULL;
+        WN_EXIT(1);
+    }
     return expr;
 }
 
@@ -1041,17 +1044,17 @@ static ObjStmtPoke* pokeStatement(ObjParser* parser) {
     ObjStmtPoke* stmt = (ObjStmtPoke*) pushNewStmt(parser->context, OBJ_STMT_POKE, parser->current.line);
     stmt->location = expression(parser);
     consume(parser, TOKEN_COMMA, "Expect ',' after location.");
-    popWorkingNode(parser); // stmt->location
+    if (stmt->location != 0) popWorkingNode(parser); // stmt->location
 
     stmt->assignment = expression(parser);
-    popWorkingNode(parser); // stmt->assignment
+    if (stmt->assignment != 0) popWorkingNode(parser); // stmt->assignment
 
     if (check(parser, TOKEN_COMMA)) {
         consume(parser, TOKEN_COMMA, "Expect ',' after offset.");
         stmt->offset = stmt->assignment;
         stmt->assignment = NULL;
         stmt->assignment = expression(parser);
-        popWorkingNode(parser); // stmt->assignment
+        if (stmt->assignment != 0) popWorkingNode(parser); // stmt->assignment
     }
     consume(parser, TOKEN_SEMICOLON, "Expect ';' after value.");
     WN_EXIT(1);

@@ -492,8 +492,7 @@ bool routineStackOverflow(ObjRoutine* routine) {
     return overflowing;
 }
 
-void
-runtimeError(ObjRoutine* routine, const char* format, ...) {
+void runtimeError(ObjRoutine* routine, const char* format, ...) {
     RS_ENTRY;
     TR_ENTRY;
 

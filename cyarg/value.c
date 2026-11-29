@@ -367,7 +367,7 @@ static ObjString* structToString(Value stVal) {
     for (size_t i = 0; i < structType->field_count; i++) {
         Value f = structField(stVal, i);
         ObjString* fieldStr = valueToString(f);
-        assert(tempRootPopBelow(1).as.obj == 0);
+        tempRootPopBelow(1);
 
         snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldStr->chars);
         cursor = strlen(buffer);

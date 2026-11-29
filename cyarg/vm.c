@@ -308,8 +308,7 @@ static InterpretResult callValue(ObjRoutine* routine, Value callee, int argCount
     return INTERPRET_RUNTIME_ERROR;
 }
 
-static InterpretResult invokeFromClass(ObjRoutine* routine, ObjClass* klass, ObjString* name,
-                            int argCount) {
+static InterpretResult invokeFromClass(ObjRoutine* routine, ObjClass* klass, ObjString* name, int argCount) {
     Value method;
     if (!keyValueStoreGetValue(&klass->methods, name, &method)) {
         runtimeError(routine, "Undefined property '%s'.", name->chars);
@@ -385,6 +384,7 @@ static bool derefArrayElement(ObjRoutine* routine) {
     TR_ENTRY;
     if (!is_positive_integer(peek(routine, 0))) {
         runtimeError(routine, "Expected an array and a positive or unsigned integer.");
+        TR_EXIT(0);
         return false;
     }
     size_t index = as_positive_integer(peek(routine, 0));
@@ -395,6 +395,8 @@ static bool derefArrayElement(ObjRoutine* routine) {
         const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*)arrayVal.type;
         if (index >= arrayType->cardinality) {
             runtimeError(routine, "Array index %zu out of bounds.", index);
+            tempRootPop(); // arrayVal
+            TR_EXIT(0);
             return false;
         }
         result = arrayElement(peek(routine, 1), index);
@@ -403,6 +405,8 @@ static bool derefArrayElement(ObjRoutine* routine) {
         const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*)arrayVal.type;
         if (index >= arrayType->cardinality) {
             runtimeError(routine, "Array index %zu out of bounds.", index);
+            tempRootPop(); // arrayVal
+            TR_EXIT(0);
             return false;
         }
         result = arrayElementPointer(arrayVal, index);
@@ -634,8 +638,10 @@ void runtimeBinaryOpTypeError(ObjRoutine* routine, const char* op, const char* m
     push(routine, rhsType);
     ObjString* lhsTypeName = valueToString(lhsType);
     push(routine, STRING_VAL(lhsTypeName));
+    if (lhsTypeName != 0) tempRootPop();
     ObjString* rhsTypeName = valueToString(rhsType);
     push(routine, STRING_VAL(rhsTypeName));
+    if (rhsTypeName != 0) tempRootPop();
 
     runtimeError(routine, "%s Operands %s %s must both be %s", op, lhsTypeName->chars, rhsTypeName->chars, message);
 }
@@ -947,7 +953,7 @@ InterpretResult run(ObjRoutine* routine) {
                 Value result = defaultValue(targetType);
                 popN(routine, 1);
                 pushTyped(routine, result, targetType);
-                tempRootPop();
+                if (!IS_NIL(result)) tempRootPop();
                 break;
             }
             case OP_DUPLICATE: {
@@ -1507,6 +1513,7 @@ InterpretResult run(ObjRoutine* routine) {
                     bool fieldExists = structFieldIndex(st, fieldName, &existing_index);
                     if (fieldExists) {
                         runtimeError(routine, "Field already exists in struct.");
+                        tempRootPop(); // st
                         TR_EXIT(0);
                         return INTERPRET_RUNTIME_ERROR;
                     }

@@ -566,10 +566,11 @@ static bool lenBuiltin(ObjRoutine* routine, int argCount) {
     }
 
     Value res = op_len(routine);
-    TR_EXIT(0);
-    RS_EXIT(1);
+    TR_EXIT(1);
+    RS_EXIT(0);
     if (!IS_NIL(res)) {
         push(routine, res);
+        tempRootPop();
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -684,8 +685,7 @@ static bool new_Builtin(ObjRoutine* routine, int argCount) {
         case TypeInt64:
         case TypeUint64:
         case TypeStruct: {
-            push(routine, createPointerAndTarget(routine, AS_YARGTYPE(typeToCreate)));
-            tempRootPop(); // defaultValue
+            createPointerAndTarget(routine, AS_YARGTYPE(typeToCreate));
             TR_EXIT(0);
             RS_EXIT(1);
             return true;

@@ -134,6 +134,7 @@ static void errorAtValue(Value location, const char* message) {
 
     ObjString* locationString = valueAsSourceString(location);
     push(current->context, STRING_VAL(locationString));
+    tempRootPop();
     errorAt(locationString->chars, message);
     pop(current->context);
 }
@@ -691,8 +692,10 @@ static void generateExprSuper(ObjExprSuper* super) {
 
     ObjString* this_ = copyString("this", 4);
     push(current->context, STRING_VAL(this_));
+    tempRootPop();
     ObjString* super_ = copyString("super", 5);
     push(current->context, STRING_VAL(super_));
+    tempRootPop();
 
     generateGetNamedVariable(this_);
     if (super->call) {
@@ -1139,7 +1142,9 @@ static void generateStmtFieldDeclaration(ObjStmtFieldDeclaration* stmt) {
     emitBytes(OP_CONSTANT, makeConstant(STRING_VAL(stmt->name)));
 }
 
+static int ggg=0;
 static void generateStmt(ObjStmt* stmt) {
+    ggg++;
     TR_ENTRY;
 #ifndef COMPILE_EXCLUDE_LINE_NUMBERS
     if (current->function->chunk.numLines == 0 ||
