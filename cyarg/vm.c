@@ -395,7 +395,6 @@ static bool derefArrayElement(ObjRoutine* routine) {
         const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*)arrayVal.type;
         if (index >= arrayType->cardinality) {
             runtimeError(routine, "Array index %zu out of bounds.", index);
-            tempRootPop(); // arrayVal
             TR_EXIT(0);
             return false;
         }
@@ -416,7 +415,7 @@ static bool derefArrayElement(ObjRoutine* routine) {
     pop(routine);
     pop(routine);
     push(routine, result);
-    tempRootPop(); // arrayVal
+    tempRootPop(); // result
     TR_EXIT(0);
     return true;
 }
