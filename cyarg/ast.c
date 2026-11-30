@@ -44,7 +44,7 @@ ObjStmt* pushNewStmt(ObjRoutine* routine, ObjType type, int line) {
         default: assert(!"Unsupported statement type in pushNewStmt"); break;
     }
     push(routine, IMPL_OBJ_VAL(stmt));
-    tempRootPop(); // stmt
+    vm_object_owned(&stmt->obj);
     stmt->line = line;
     TR_EXIT(0);
     RS_EXIT(1);
@@ -64,7 +64,7 @@ ObjStmt* pushNewStmtDeclaration(ObjRoutine* routine, ObjType type, const char* n
         case OBJ_STMT_FIELDDECLARATION: ((ObjStmtFieldDeclaration*)stmt)->name = objName; break;
         default: assert(!"Unsupported statement type in pushNewStmtDeclaration"); break;
     }
-    tempRootPop(); // objName
+    vm_object_owned(&objName->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return stmt;
@@ -75,9 +75,9 @@ void appendPlaceAlias(ObjRoutine* routine, ObjStmtPlaceDeclaration* place, ObjEx
     TR_ENTRY;
     ObjPlaceAlias* alias = ALLOCATE_OBJ(ObjPlaceAlias, OBJ_PLACEALIAS);
     push(routine, IMPL_OBJ_VAL(alias));
-    tempRootPop();
+    vm_object_owned(&alias->obj);
     alias->name = copyString(name, nameLength);
-    tempRootPop(); // alias->name
+    vm_object_owned(&alias->name->obj);
     alias->location = location;
     appendToDynamicObjArray(&place->aliases, (Obj*)alias);
     pop(routine);
@@ -140,9 +140,9 @@ ObjExprNamedVariable* newExprNamedVariable(ObjRoutine* routine, const char* name
     TR_ENTRY;RS_ENTRY;
     ObjExprNamedVariable* var = ALLOCATE_OBJ(ObjExprNamedVariable, OBJ_EXPR_NAMEDVARIABLE);
     push(routine, IMPL_OBJ_VAL(var));
-    tempRootPop(); // var
+    vm_object_owned(&var->expr.obj);
     var->name = copyString(name, nameLength);
-    tempRootPop(); // var->name
+    vm_object_owned(&var->name->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return var;
@@ -170,9 +170,9 @@ ObjExprString* newExprString(ObjRoutine* routine, const char* str, int strLength
     TR_ENTRY;
     ObjExprString* string = ALLOCATE_OBJ(ObjExprString, OBJ_EXPR_STRING);
     string->string = copyStringWithEscapes(str, strLength);
+    vm_object_owned(&string->string->obj);
     push(routine, STRING_VAL(string));
-    assert(tempRootPop().as.obj == &string->string->obj);
-    assert(tempRootPop().as.obj == &string->expr.obj);
+    vm_object_owned(&string->expr.obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return string;
@@ -239,9 +239,9 @@ ObjExprDot* newExprDot(ObjRoutine* routine, const char* name, int nameLength) {
     TR_ENTRY;
     ObjExprDot* expr = ALLOCATE_OBJ(ObjExprDot, OBJ_EXPR_DOT);
     push(routine, IMPL_OBJ_VAL(expr));
-    tempRootPop(); // expr
+    vm_object_owned(&expr->expr.obj);
     expr->name = copyString(name, nameLength);
-    tempRootPop(); // expr->name
+    vm_object_owned(&expr->name->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return expr;
@@ -252,9 +252,9 @@ ObjExprSuper* newExprSuper(ObjRoutine* routine, const char* name, int nameLength
     TR_ENTRY;
     ObjExprSuper* expr = ALLOCATE_OBJ(ObjExprSuper, OBJ_EXPR_SUPER);
     push(routine, IMPL_OBJ_VAL(expr));
-    tempRootPop(); // expr
+    vm_object_owned(&expr->expr.obj);
     expr->name = copyString(name, nameLength);
-    tempRootPop(); // expr->name
+    vm_object_owned(&expr->name->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return expr;
@@ -736,8 +736,6 @@ ObjString* valueAsSourceString(Value value) {
 void printSourceValue(FILE* op, Value value) {
     TR_ENTRY;
     ObjString* str = valueAsSourceString(value);
-    tempRootPush(STRING_VAL(str));
     fprintf(op, "%s", str->chars);
-    tempRootPop();
     TR_EXIT(-1);
 }

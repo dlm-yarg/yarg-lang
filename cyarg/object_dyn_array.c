@@ -6,7 +6,6 @@
 #include "memory.h"
 #include "object_gc_impl.h"
 
-#include <memory.h>
 #include <string.h>
 
 // note that this call can be omitted for objects where

@@ -84,8 +84,8 @@ ObjString* mapToString(const ObjMap* map) {
     ObjString* typeStr = valueToString(YARGTYPE_VAL(map->type));
     char buffer[64];
     snprintf(buffer, sizeof(buffer), "<map (%d) %s >", keyValueStoreCount(&map->entries), typeStr->chars);
+    vm_object_owned(&typeStr->obj);
     ObjString *s = copyString(buffer, (int)strlen(buffer));
-    tempRootPopBelow(1);
     return s;
 }
 
@@ -113,10 +113,9 @@ ObjString* takeString(char* chars, int length) {
     if (s == NULL) {
         s = allocateString(chars, length);
     } else {
-        tempRootPush(STRING_VAL(s));
         vm_free(chars);
     }
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return s;
 }
 
@@ -129,8 +128,6 @@ ObjString* copyString(const char* chars, int length) {
         memcpy(heapChars, chars, length);
         heapChars[length] = '\0';
         s = allocateString(heapChars, length);
-    } else {
-        tempRootPush(STRING_VAL(s));
     }
     return s;
 }
@@ -157,7 +154,6 @@ ObjString* copyString(const char* chars, int length) {
         s->chars = heapChars;
         s->hash = hash;
 
-        tempRootPush(STRING_VAL(s));
         tableSet(&vm.stringStore, s, NIL_VAL);
         tempRootPop();
     }

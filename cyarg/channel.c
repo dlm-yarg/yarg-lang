@@ -38,7 +38,7 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
     TR_ENTRY;
     ObjChannelContainer* channel = ALLOCATE_OBJ(ObjChannelContainer, OBJ_CHANNELCONTAINER);
     push(routine, IMPL_OBJ_VAL(channel));
-    tempRootPop();
+    vm_object_owned(&channel->obj);
     channel->overflow = false;
 
     channel->buffer = ALLOCATE(Value, capacity);

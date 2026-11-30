@@ -171,8 +171,9 @@ bool stdin_getsNative(ObjRoutine* routine, int argCount) {
         buffer[length - 1] = '\0';
         length--;
     }
-    push(routine, STRING_VAL(copyString(buffer, (int) length)));
-    tempRootPop();
+    ObjString *s = copyString(buffer, (int) length);
+    push(routine, STRING_VAL(s));
+    vm_object_owned(&s->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
@@ -290,7 +291,7 @@ bool host_argnNative(ObjRoutine* routine, int argCount) {
 
     ObjString *s = copyString(vmHost.argv[index], (int) strlen(vmHost.argv[index]));
     push(routine, STRING_VAL(s));
-    tempRootPop(); // s
+    vm_object_owned(&s->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
@@ -428,7 +429,7 @@ bool vm_xip_string_nodeNative(ObjRoutine* routine, int argCount) {
 
     Value stringVal = cstring_val(string);
     push(routine, stringVal);
-    tempRootPop(); // stringVal
+    vm_value_owned(&stringVal);
 
     TR_EXIT(0);
     RS_EXIT(1);

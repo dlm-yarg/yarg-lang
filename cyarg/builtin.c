@@ -56,7 +56,7 @@ static bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
 
         Value byteBuffer = allocByteArray(file_size);
         push(routine, byteBuffer);
-        tempRootPop();
+        vm_value_owned(&byteBuffer);
 
         readFileIntoBuffer(filename, AS_PACKEDCONTAINER(byteBuffer)->loc, file_size);
     }
@@ -72,7 +72,7 @@ static bool readYargSourceBuiltin(ObjRoutine* routine, int argCount) {
         vm_free(source);
 
         push(routine, STRING_VAL(sourceString));
-        tempRootPop();
+        vm_object_owned(&sourceString->obj);
     }
     TR_EXIT(0);
     RS_EXIT(1);
@@ -121,12 +121,13 @@ static bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
     if (format_requested == 1) {
         Value byteArrayValue = createByteArrayAt((uint8_t*)data, length);
         push(routine, byteArrayValue);
-        tempRootPop();
+        vm_value_owned(&byteArrayValue);
     }
     else if (format_requested == 2) {
         const char* string = (const char*) data;
         ObjString* sourceString = copyString(string, (int)length);
         push(routine, STRING_VAL(sourceString));
+        vm_object_owned(&sourceString->obj);
     }
     else {
         runtimeError(routine, "Unsupported format requested: %d.", format_requested);
@@ -156,11 +157,11 @@ static bool compileBuiltin(ObjRoutine* routine, int argCount) {
     if (IS_NIL(compileError)) {
         ObjClosure* closure = newClosure(AS_FUNCTION(compileFunction));
         setStructField(compileResult, 1, CLOSURE_VAL(closure));
-        tempRootPop();
+        vm_object_owned(&closure->obj);
     }
 
-    tempRootPop(); // compileFunction
-    tempRootPop(); // compileError
+    vm_value_owned(&compileFunction);
+    vm_value_owned(&compileError);
 
     TR_EXIT(0);
     RS_EXIT(1); // compileResult
@@ -193,7 +194,7 @@ bool loadBuiltin(ObjRoutine* routine, int argCount) {
         Value functionVal = function ? FUNCTION_VAL(function) : NIL_VAL;
         Value loadResult = resultPair(NIL_VAL, functionVal);
         push(routine, loadResult);
-        assert(tempRootPop().as.obj == loadResult.as.obj);
+        vm_value_owned(&loadResult);
         if (function != 0) {
             popNBehindTop(routine, 1); // function
         }
@@ -206,20 +207,15 @@ bool loadBuiltin(ObjRoutine* routine, int argCount) {
 
         Value loadResult = resultPair(compileError, NIL_VAL);
         push(routine, loadResult);
-        tempRootPop(); // loadResult
+        vm_value_owned(&loadResult);
+
         if (IS_NIL(compileError)) {
             setStructField(loadResult, 1, compileFunction);
         }
 
-        if (IS_NIL(compileError)) {
-            Value compileFunction = structField(compileResult, 1);
-            setStructField(loadResult, 1, compileFunction);
-            tempRootPop(); // compileFunction
-        }
         popNBehindTop(routine, 1); // compileResult
-        tempRootPop(); // compileFunction
-        tempRootPop(); // compileError
-
+        vm_value_owned(&compileFunction);
+        vm_value_owned(&compileError);
     } else {
         runtimeError(routine, "Argument to load must be a byte array or a string.");
         TR_EXIT(0);
@@ -232,12 +228,12 @@ bool loadBuiltin(ObjRoutine* routine, int argCount) {
 
     if (!IS_NIL(functionVal)) {
         ObjClosure* closure = newClosure(AS_FUNCTION(functionVal));
-        tempRootPopBelow(1); // functionVal
         setStructField(loadResult, 1, CLOSURE_VAL(closure));
-        tempRootPop(); // closure
-    } else {
-        tempRootPop(); // functionVal(nil_val)
+        vm_value_owned(&loadResult);
+        vm_object_owned(&closure->obj);
     }
+
+    vm_value_owned(&functionVal); // generally functionVal is already owned by the collection so adding to GC will fail
 
     TR_EXIT(0);
     RS_EXIT(1);
@@ -369,14 +365,14 @@ static bool makeSyncGroupBuiltin(ObjRoutine* routine, int argCount) {
                 runtimeError(routine, "Array must contain only channel items.");
                 return false;
             }
-            tempRootPop();
+            vm_value_owned(&element);
         }
     } else if (t->element_type->yt != TypeChannel) {
         runtimeError(routine, "Array must contain only channel items.");
         return false;
     }
 
-    ObjSyncGroup* group = newSyncGroup(routine, items);
+    (void) newSyncGroup(routine, items);
 
     TR_EXIT(0);
     RS_EXIT(1);
@@ -400,7 +396,7 @@ static bool makeRoutineBuiltin(ObjRoutine* routine, int argCount) {
 
     if (bindEntryFn(newR, closure)) {
         push(routine, ROUTINE_VAL(newR));
-        tempRootPop(); // newR
+        vm_object_owned(&newR->obj);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -442,8 +438,8 @@ static bool resumeBuiltin(ObjRoutine* routine, int argCount) {
     Value v;
     bool ok = resumeRoutine(routine, target, argCount == 2 ? 1 : 0, argVal, &v);
     push(routine, v);
-    tempRootPop();
-    
+    vm_value_owned(&v);
+
     TR_EXIT(0);
     RS_EXIT(1);
     return ok;
@@ -506,7 +502,7 @@ static bool receiveBuiltin(ObjRoutine* routine, int argCount) {
         ok = receiveFromRoutine(AS_ROUTINE(targetVal), &v);
         if (ok) {
             push(routine, v);
-            tempRootPop();
+            vm_value_owned(&v);
         }
     }
     else if (IS_SYNCGROUP(targetVal)) {
@@ -570,7 +566,7 @@ static bool lenBuiltin(ObjRoutine* routine, int argCount) {
     RS_EXIT(0);
     if (!IS_NIL(res)) {
         push(routine, res);
-        tempRootPop();
+        vm_value_owned(&res);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -635,14 +631,15 @@ Value createPointerAndTarget(ObjRoutine* routine, const ObjConcreteYargType* tar
 
     Value targetVal = newPackedValueContainer(targetType);
     ObjPackedContainer* targetContainer = AS_PACKEDCONTAINER(targetVal);
-    tempObjRootPush(&targetContainer->obj); // todo - this shouldn’t be needed but targetContainer is GCd if not something to do with TYPED_VAL in newPackedValueContainer?
 
     Value pointerVal = createPackedContainerFor(targetContainer, 0, pointerType);
     push(routine, pointerVal);
-    tempRootPop(); // targetContainer todo
-    tempRootPop(); // targetVal
-    tempRootPop(); // pointerVal
-    tempRootPop(); // pointerType
+    vm_value_owned(&pointerVal);
+
+    vm_object_owned(&targetContainer->obj); // todo - needed?
+    vm_value_owned(&targetVal);
+    vm_object_owned(&pointerType->obj);
+
     TR_EXIT(0);
     RS_EXIT(1);
     return pointerVal;
@@ -692,8 +689,9 @@ static bool new_Builtin(ObjRoutine* routine, int argCount) {
         }
         case TypeArray:
             // TODO: revisit when arrays become value types.
-            push(routine, defaultValue(typeToCreate));
-            tempRootPop(); // defaultValue
+            Value v = defaultValue(typeToCreate);
+            push(routine, v);
+            vm_value_owned(&v);
             TR_EXIT(0);
             RS_EXIT(1);
             return true;
@@ -703,7 +701,7 @@ static bool new_Builtin(ObjRoutine* routine, int argCount) {
             if (isSupportedMapKeyType(AS_YARGTYPE(typeToCreate))) {
                 ObjMap *map = newMap((ObjConcreteYargTypeMap*)AS_YARGTYPE(typeToCreate));
                 push(routine, MAP_VAL(map));
-                tempRootPop(); // map
+                vm_object_owned(&map->obj);
                 TR_EXIT(0);
                 RS_EXIT(1);
                 return true;
@@ -1318,7 +1316,7 @@ static bool intBuiltin(ObjRoutine* routine, int argCount) {
         allocateIntValue(&v, 4);
         int_set_u(u, AS_INT(v));
         push(routine, v);
-        tempRootPop();
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -1329,7 +1327,7 @@ static bool intBuiltin(ObjRoutine* routine, int argCount) {
         allocateIntValue(&v, il);
         int_set_s(s, AS_INT(v));
         push(routine, v);
-        tempRootPop();
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -1340,7 +1338,7 @@ static bool intBuiltin(ObjRoutine* routine, int argCount) {
         allocateIntValue(&v, il);
         int_set_t(from, AS_INT(v));
         push(routine, v);
-        tempRootPop();
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return true;
@@ -1354,7 +1352,7 @@ static bool intBuiltin(ObjRoutine* routine, int argCount) {
     allocateIntValue(&v, s);
     int_set_i(i, AS_INT(v)); // todo: optimise as only IS_I64 has obj_
     push(routine, v);
-    tempRootPop();
+    vm_value_owned(&v);
     TR_EXIT(0);
     RS_EXIT(1);
     return true;
@@ -1421,7 +1419,7 @@ static bool stringBuiltin(ObjRoutine* routine, int argCount) {
     Value arg = peek(routine, 0);
     ObjString* representation = valueToString(arg);
     push(routine, STRING_VAL(representation));
-    tempRootPop(); // representation
+    vm_object_owned(&representation->obj);
     TR_EXIT(0);
     RS_EXIT(1);
     return true;

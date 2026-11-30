@@ -31,6 +31,8 @@ typedef struct {
     KeyValueStore globals;
     StringStore stringStore;
     ObjString* initString;
+    ObjString* thisString;
+    ObjString* superString;
     ObjString* libraryPath;
 
     vm_mutex  mem;

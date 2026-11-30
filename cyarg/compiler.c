@@ -18,6 +18,7 @@
 #include "routine.h"
 #include "packed_containers.h"
 #include "yargstructtype.h"
+#include "vm.h" // only for initstring
 
 static void generateExpr(ObjExpr* expr);
 
@@ -81,7 +82,7 @@ static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name,
     current = compiler;
 
     compiler->function = newFunction();
-    assert(valuesEqual(tempRootPop(), IMPL_OBJ_VAL(compiler->function)));
+    vm_object_owned(&compiler->function->obj);
 
     if (type != TYPE_SCRIPT) {
         current->function->fName = name;
@@ -96,7 +97,7 @@ static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name,
     } else {
         local->name = copyString("", 0);
     }
-    assert(tempRootPop().as.obj == &local->name->obj);
+    vm_object_owned(&local->name->obj);
     TR_EXIT(0);
     RS_EXIT(0);
 }
@@ -126,7 +127,7 @@ static void errorAt(const char* location, const char* message) {
 
     ObjString* errorString = takeString(buffer, (int) bufferLength - 1);
     appendToDynamicObjArray(&current->errors, (Obj*)errorString);
-    tempRootPop(); // errorString
+    vm_object_owned(&errorString->obj);
 }
 
 static void errorAtValue(Value location, const char* message) {
@@ -134,7 +135,7 @@ static void errorAtValue(Value location, const char* message) {
 
     ObjString* locationString = valueAsSourceString(location);
     push(current->context, STRING_VAL(locationString));
-    tempRootPop();
+    vm_object_owned(&locationString->obj);
     errorAt(locationString->chars, message);
     pop(current->context);
 }
@@ -372,7 +373,7 @@ static void generateNumber(ObjExprNumber* num) {
         AS_INT(v)->literal_ = true;
         int_set_t(&num->bigInt, AS_INT(v));
         emitConstant(v);
-        tempRootPop();
+        vm_value_owned(&v);
         break;
     }
     default:
@@ -476,13 +477,10 @@ static void generateGetNamedVariable(ObjString* name) {
 }
 
 static void generateExprNamedVariable(ObjExprNamedVariable* var) {
-    ObjString* this_ = copyString("this", 4);
-    if (identifiersEqual(this_, var->name) && currentClass == NULL) {
-        assert(tempRootPop().as.obj == &this_->obj);
+    if (identifiersEqual(vm.thisString, var->name) && currentClass == NULL) {
         errorAt("this", "Can't use 'this' outside of a class.");
         return;
     }
-    assert(tempRootPop().as.obj == &this_->obj);
 
     uint8_t getOp, setOp;
     int arg = resolveLocal(current, var->name);
@@ -638,7 +636,7 @@ static void generateExprCollectionInit(ObjExprCollectionInitializer* collection)
             ObjExpr* element = (ObjExpr*)newExprNumberFromCint(i);
             push(current->context, IMPL_OBJ_VAL((Obj*)element));
             generateExpr(element);
-            tempRootPop();
+            vm_object_owned(&element->obj);
             generateExpr((ObjExpr*)item_or_pair);
             emitByte(OP_SET_ELEMENT);
             pop(current->context);
@@ -690,21 +688,14 @@ static void generateExprSuper(ObjExprSuper* super) {
     }
     uint8_t name = identifierConstant(super->name);
 
-    ObjString* this_ = copyString("this", 4);
-    push(current->context, STRING_VAL(this_));
-    tempRootPop();
-    ObjString* super_ = copyString("super", 5);
-    push(current->context, STRING_VAL(super_));
-    tempRootPop();
-
-    generateGetNamedVariable(this_);
+    generateGetNamedVariable(vm.thisString);
     if (super->call) {
         generateCallExprs(&super->call->arguments, true);
-        generateGetNamedVariable(super_);
+        generateGetNamedVariable(vm.superString);
         emitBytes(OP_SUPER_INVOKE, name);
         emitByte(super->call->arguments.objectCount);
     } else {
-        generateGetNamedVariable(super_);
+        generateGetNamedVariable(vm.superString);
         emitBytes(OP_GET_SUPER, name);
     }
 
@@ -1081,17 +1072,13 @@ static void generateStmtMethodDeclaration(ObjStmtFunDeclaration* method) {
     uint8_t constant = identifierConstant(method->name);
 
     FunctionType type = TYPE_METHOD;
-    ObjString* init = copyString("init", 4);
-    push(current->context, STRING_VAL(init));
-    tempRootPop();
-    if (identifiersEqual(method->name, init)) {
+    if (identifiersEqual(method->name, vm.initString)) {
         type = TYPE_INITIALIZER;
     }
     
     generateFunction(type, method);
 
     emitBytes(OP_METHOD, constant);
-    pop(current->context); // init
 }
 
 static void generateStmtClassDeclaration(ObjStmtClassDeclaration* decl) {
@@ -1110,10 +1097,7 @@ static void generateStmtClassDeclaration(ObjStmtClassDeclaration* decl) {
         generateGetNamedVariable(((ObjExprNamedVariable*)decl->superclass)->name);
 
         beginScope();
-        ObjString* super = copyString("super", 5);
-        push(current->context, STRING_VAL(super));
-        tempRootPop();
-        addLocal(super);
+        addLocal(vm.superString);
         defineVariable(0);
 
         generateGetNamedVariable(decl->name);
@@ -1264,15 +1248,15 @@ Value compile(ObjRoutine* routine) {
 
     ObjScanner* scanner = newScanner(AS_STRING(source));
     push(routine, IMPL_OBJ_VAL((Obj*)scanner));
-    assert(tempRootPop().as.obj == (Obj *)scanner);
+    vm_object_owned((Obj *)scanner);
 
     ObjAst* ast = newObjAst();
     push(routine, IMPL_OBJ_VAL((Obj*)ast));
-    assert(tempRootPop().as.obj == (Obj *)ast);
+    vm_object_owned(&ast->obj);
 
     ObjParser* parser = newParser(routine, ast, scanner);
     push(routine, IMPL_OBJ_VAL((Obj*)parser));
-    assert(tempRootPop().as.obj == (Obj *)parser);
+    vm_object_owned((Obj *)parser);
 
     Compiler compiler;
     initCompiler(&compiler, TYPE_SCRIPT, NULL, routine);
@@ -1284,7 +1268,7 @@ Value compile(ObjRoutine* routine) {
     
     Value errors = duplicateAsValueArray(&compiler.errors);
     push(routine, errors);
-    if(!IS_NIL(errors)) tempRootPop();
+    vm_value_owned(&errors);
 
 
     ObjFunction* function = endCompiler();
@@ -1292,7 +1276,7 @@ Value compile(ObjRoutine* routine) {
 
     Value result = allocValueStructPair("errors", "result");
     push(routine, result);
-    tempRootPop();
+    vm_value_owned(&result);
 
     if (!IS_NIL(parseErrors)) {
         setStructField(result, 0, parseErrors);

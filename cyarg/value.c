@@ -167,7 +167,6 @@ Value duplicateValue(Value src) {
     } else if (IS_POINTER(src)) {
         return duplicatePointer(src);
     } else {
-        tempRootPush(NIL_VAL);
         return src;
     }
 }
@@ -206,7 +205,6 @@ Value defaultValue(Value type) {
             case TypeImplementationObj:
                 return NIL_VAL;
         }
-        tempRootPush(v);
         return v;
     }
 }
@@ -316,15 +314,15 @@ static ObjString* arrayToString(Value arrayVal) {
     char buffer[1024];
     ObjString* typeStr = valueToString(YARGTYPE_VAL(arrayType));
     snprintf(buffer, sizeof(buffer), "%s:[", typeStr->chars);
-    assert(tempRootPop().as.obj == &typeStr->obj);
+    vm_object_owned(&typeStr->obj);
 
     size_t cursor = strlen(buffer);
     for (int i = 0; i < arrayType->cardinality; i++) {
         Value element = arrayElement(arrayVal, i);
         ObjString* candidate = valueToString(element);
-        tempRootPopBelow(1); //  element
+        vm_value_owned(&element);
         snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s", candidate->chars);
-        assert(tempRootPop().as.obj == &candidate->obj);
+        vm_object_owned(&candidate->obj);
 
         cursor = strlen(buffer);
         if (i < arrayType->cardinality - 1) {
@@ -353,7 +351,7 @@ static ObjString* pointerToString(Value ptrVal) {
     snprintf(chars, string_length + 1, "<*%s:%p>", targetTypeStr->chars, ptr->loc);
 
     ObjString* result = takeString(chars, (int) strlen(chars));
-    tempRootPopBelow(1); // targetTypeStr
+    vm_object_owned(&targetTypeStr->obj);
     TR_EXIT(1);
     return result;
 }
@@ -367,11 +365,11 @@ static ObjString* structToString(Value stVal) {
     for (size_t i = 0; i < structType->field_count; i++) {
         Value f = structField(stVal, i);
         ObjString* fieldStr = valueToString(f);
-        tempRootPopBelow(1);
+        vm_value_owned(&f);
 
         snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldStr->chars);
         cursor = strlen(buffer);
-        assert(tempRootPop().as.obj == &fieldStr->obj);
+        vm_object_owned(&fieldStr->obj);
     }
     TR_EXIT(0);
     snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
@@ -427,7 +425,7 @@ ObjString* valueToString(Value value) {
             default: s = 0; break;
         }
     }
-    TR_EXIT(s != 0);
+    TR_EXITR(0, 1);
     return s;
 }
 
@@ -556,7 +554,6 @@ void allocateIntValue(Value *newBigSmallInt, size_t numDigits) {
         bsi->obj_ = true;
     } else {
         (void) int_init_concrete2(&bsi->i_);
-        tempRootPush(NIL_VAL);
     }
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
 }

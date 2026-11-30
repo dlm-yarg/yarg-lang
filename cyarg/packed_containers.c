@@ -105,7 +105,7 @@ ObjPackedStorage* newPackedStorage(const ObjConcreteYargType* type) {
             storage->values[storage->value_elements++] = valueAddr;
             Value elementType = elements[i].type ? YARGTYPE_VAL(elements[i].type) : NIL_VAL;
             *valueAddr = defaultValue(elementType);
-            if (!IS_NIL(*valueAddr)) tempRootPop();
+            vm_object_owned(valueAddr->as.obj);
             TR_EXIT(1);
         }
     }
@@ -227,7 +227,6 @@ Value defaultPointerValue(const ObjConcreteYargType* type) {
 }
 
 Value duplicateArray(Value arrayVal) {
-    tempRootPush(NIL_VAL);
     return arrayVal; // TODO: revisit when arrays become value types
 }
 
@@ -242,26 +241,24 @@ Value duplicateStruct(Value rhsStructVal) {
 
     container->storage = storage;
     container->container.loc = storage->storage;
-    assert(tempRootPop().as.obj == &storage->obj);
+    vm_object_owned(&storage->obj);
     TR_EXIT(1);
     return TYPED_VAL(container, type);
 }
 
 Value duplicatePointer(Value pointer) {
-    tempRootPush(NIL_VAL);
     return pointer;
 }
 
+void *fff = 0;
 Value newPackedValueContainer(const ObjConcreteYargType* type) {
     TR_ENTRY;
     ObjOwningPackedContainer* container = ALLOCATE_OBJ(ObjOwningPackedContainer, OBJ_PACKEDCONTAINER);
     ObjPackedStorage* storage = newPackedStorage(type);
     container->storage = storage;
-    assert(tempRootPop().as.obj == &storage->obj);
+    vm_object_owned(&storage->obj);
     container->container.loc = storage->storage;
     Value v = TYPED_VAL(container, type);
-    tempRootPush(v);
-    tempRootPopBelow(1); // container (without type)
     TR_EXIT(1);
     return v;
 }
@@ -325,7 +322,7 @@ Value allocByteArray(size_t length) {
     const ObjConcreteYargType* arrayType = newYargArrayTypeFromType(element, length);
 
     Value result = defaultArrayValue(arrayType);
-    assert(valuesEqual(tempRootPopBelow(1), IMPL_OBJ_VAL(arrayType)));
+    vm_object_owned(&arrayType->obj);
     return result;
 }
 
@@ -335,7 +332,7 @@ Value createByteArrayAt(uint8_t* location, size_t length) {
     const ObjConcreteYargType* arrayType = newYargArrayTypeFromType(element, length);
 
     Value result = createPackedValueContainerAt(location, arrayType);
-    assert(valuesEqual(tempRootPopBelow(1), IMPL_OBJ_VAL(arrayType)));
+    vm_object_owned(&arrayType->obj);
     TR_EXIT(1);
     return result;
 }
@@ -345,7 +342,7 @@ Value allocValueArray(size_t length) {
     const ObjConcreteYargType* arrayType = newYargArrayTypeFromType(NULL, length);
 
     Value result = defaultArrayValue(arrayType);
-    assert(valuesEqual(tempRootPopBelow(1), IMPL_OBJ_VAL(arrayType)));
+    vm_object_owned(&arrayType->obj);
     TR_EXIT(1);
     return result;
 }
@@ -360,11 +357,11 @@ Value allocValueStructPair(const char* leftFieldName, const char* rightFieldName
 
     appendFieldType(result_struct_type, NULL, leftField);
     appendFieldType(result_struct_type, NULL, rightField);
-    assert(tempRootPop().as.obj == &rightField->obj);
-    assert(tempRootPop().as.obj == &leftField->obj);
+    vm_object_owned(&rightField->obj);
+    vm_object_owned(&leftField->obj);
 
     Value result_container = newPackedValueContainer((ObjConcreteYargType*) result_struct_type);
-    assert(valuesEqual(tempRootPopBelow(1), IMPL_OBJ_VAL(result_struct_type)));
+    vm_object_owned(&result_struct_type->core.obj);
 
     TR_EXIT(1);
     return result_container;
@@ -412,14 +409,12 @@ Value containerElement(ObjPackedContainer* container, const ObjConcreteYargType*
         store.value = (void*) elementAddr;
         store.type = element_type;
         v = getPlacedValue(store);
-        tempRootPush(NIL_VAL);
     } else if (is_packable_container_type(element_type)) {
         v = createPackedContainerFor(container, element_offset, element_type);
     } else {
         v = *(Value*) elementAddr;
-        tempRootPush(NIL_VAL);
     }
-    TR_EXIT(1);
+    TR_EXITR(0, 1);
     return v;
 }
 
@@ -434,7 +429,7 @@ Value containerElementPointer(ObjPackedContainer* container, const ObjConcreteYa
     const ObjConcreteYargType* ptrType = newYargPointerType(element_type);
 
     Value result = createPackedContainerFor(container, element_offset, ptrType);
-    assert(valuesEqual(tempRootPopBelow(1), IMPL_OBJ_VAL(ptrType)));
+    vm_object_owned(&ptrType->obj);
     return result;
 }
 

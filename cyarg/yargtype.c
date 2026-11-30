@@ -509,7 +509,7 @@ static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
             } else {
                 snprintf(buffer, sizeof(buffer), "%s[]", typeStr->chars);
             }
-            assert(tempRootPop().as.obj == &typeStr->obj);
+            vm_object_owned(&typeStr->obj);
             s = copyString(buffer, (int)strlen(buffer));
         }
             break;
@@ -522,7 +522,7 @@ static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
                 ObjString* fieldTypeStr = typeLiteralToString(st->field_types[i]);
                 snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldTypeStr->chars);
                 cursor = strlen(buffer);
-                tempRootPop();
+                vm_object_owned(&fieldTypeStr->obj);
             }
             snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
             s = copyString(buffer, (int)strlen(buffer));
@@ -533,8 +533,8 @@ static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
             ObjString* typeStr = typeLiteralToString(st->target_type);
             char buffer[128];
             snprintf(buffer, sizeof(buffer), "*%s", typeStr->chars);
+            vm_object_owned(&typeStr->obj);
             s = copyString(buffer, (int)strlen(buffer));
-            tempRootPopBelow(1);
         }
             break;
         case TypeMap: {
@@ -543,9 +543,9 @@ static ObjString* typeLiteralToString(const ObjConcreteYargType* type) {
             ObjString* keyTypeStr = typeLiteralToString(mt->key_type);
             char buffer[128];
             snprintf(buffer, sizeof(buffer), "%s[%s]", typeStr->chars, keyTypeStr->chars);
+            vm_object_owned(&typeStr->obj);
+            vm_object_owned(&keyTypeStr->obj);
             s = copyString(buffer, (int)strlen(buffer));
-            tempRootPopBelow(1);
-            tempRootPopBelow(1);
         }
             break;
         default:
@@ -561,8 +561,8 @@ ObjString* typeToString(const ObjConcreteYargType* type) {
     ObjString* literalStr = typeLiteralToString(type);
     ObjString* prefix = copyString("Type:", 5);
     ObjString* result = concatenateStrings(prefix, literalStr);
-    tempRootPopBelow(1);
-    tempRootPopBelow(1);
+    vm_object_owned(&literalStr->obj);
+    vm_object_owned(&prefix->obj);
     TR_EXIT(1);
     return result;
 }

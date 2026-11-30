@@ -28,7 +28,7 @@ ObjSyncGroup* newSyncGroup(ObjRoutine* routine, Value itemArray) {
     TR_ENTRY;
     ObjSyncGroup* group = ALLOCATE_OBJ(ObjSyncGroup, OBJ_SYNCGROUP);
     push(routine, SYNCGROUP_VAL(group));
-    tempRootPop(); // group
+    vm_object_owned(&group->obj);
 
     vm_mutex_init(&group->group_lock);
 
@@ -37,7 +37,7 @@ ObjSyncGroup* newSyncGroup(ObjRoutine* routine, Value itemArray) {
 
     group->channel_array_val = itemArray;
     group->result_array_val = allocValueArray(group->num_channels);;
-    tempRootPop(); // group->result_array_val
+    vm_value_owned(&group->result_array_val);
 
     TR_EXIT(0);
     RS_EXIT(1);
@@ -59,7 +59,7 @@ ObjString* syncGroupToString(const ObjSyncGroup* group) {
     size_t cursor = strlen(buffer);
     ObjString* resultsStr = valueToString(group->result_array_val);
     snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s", resultsStr->chars);
-    tempRootPop(); // resultsStr
+    vm_object_owned(&resultsStr->obj);
     cursor = strlen(buffer);
     snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
     return copyString(buffer, (int)strlen(buffer));
@@ -82,7 +82,7 @@ Value receiveSyncGroup(ObjSyncGroup* group) {
                     data = collectFromChannel(AS_CHANNEL(channelVal));
                 }
             }
-            tempRootPop(); // channelVal
+            vm_value_owned(&channelVal);
             wait_complete |= !IS_NIL(data);
             setArrayElement(group->result_array_val, i, data);
         }

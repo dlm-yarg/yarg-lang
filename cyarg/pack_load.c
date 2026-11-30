@@ -22,7 +22,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     RS_ENTRY;
     int r = PACKAGE_OK;
 
-    ObjFunction **functions = 0;
+    ObjFunction **functions = 0; // todo - use a DynamicObjArray
 
     PackageFileHeader* h = (PackageFileHeader*)buffer;
     assert(sizeof *h == 24);
@@ -85,7 +85,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     for (int i = 0; i < h->numChunks_; i++) {
         functions[i] = newFunction();
         push(routine, FUNCTION_VAL(functions[i]));
-        tempRootPop();
+        vm_object_owned(&functions[i]->obj);
     }
 
     uint8_t const *startOfCode = next;
@@ -131,7 +131,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     if (h->numLines_ > 0) {
         for (int i = 0; i < h->numChunks_; i++) {
             functions[i]->fName = copyString((char *)next, (int)strlen((char *)next)); // todo - mark as xip
-            tempRootPop();
+            vm_object_owned(&functions[i]->fName->obj);
             next += 16;
         }
     }
@@ -154,7 +154,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
                 char *thisString = (char *)&stringFile[index];
                 ObjString *obj = copyString(thisString, (int)strlen(thisString)); // mark as xip
                 appendToDynamicValueArray(&currentFunction->chunk.constants, STRING_VAL(obj));
-                tempRootPop();
+                vm_object_owned(&obj->obj);
                 DP(printf(":\"%s\"", thisString));
                 break;
             }
@@ -165,7 +165,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
                 Int *loadedInt = AS_INT(value);
                 memcpy(loadedInt, thisInt, sizeof (Int) + loadedInt->m_ * sizeof (uint16_t)); // should be able to shallow copy
                 appendToDynamicValueArray(&currentFunction->chunk.constants, value);
-                tempRootPop();
+                vm_value_owned(&value);
                 DP(printf(":"); int_print(thisInt));
                 break;
             }

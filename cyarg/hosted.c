@@ -25,7 +25,7 @@ void reportErrors(Value errors) {
     for (size_t i = 0; i < cardinality; i++) {
         Value error = arrayElement(errors, i);
         fprintf(stderr, "%s\n", AS_CSTRING(error));
-        tempRootPop();
+        vm_value_owned(&error);
     }
 }
 
@@ -48,7 +48,7 @@ int bootstrapHostedFile(const char* path) {
 
     ObjString* pathString = copyString(path, (int) strlen(path));
     InterpretResult result = bootScript(pathString);
-    assert(tempRootPop().as.obj == &pathString->obj);
+    vm_object_owned(&pathString->obj);
 
     TR_EXIT(0);
     if (result == INTERPRET_RUNTIME_ERROR) {
@@ -66,7 +66,6 @@ int compileFile(const char* path, const char* outputPath) {
 
     Value compilerResult;
     InterpretResult result = compileScript(pathString, &compilerResult);
-    tempRootPush(compilerResult);
 
     Value compileErrors = structField(compilerResult, 0);
     Value compilerResultClosure = structField(compilerResult, 1);
@@ -84,21 +83,20 @@ int compileFile(const char* path, const char* outputPath) {
         }
     }
 
-    tempRootPop();
-    tempRootPop();
-    tempRootPop();
-    tempRootPop();
+    vm_value_owned(&compilerResultClosure);
+    vm_value_owned(&compileErrors);
+    vm_value_owned(&compilerResult);
+    vm_object_owned(&pathString->obj);
+
     return exitCode;
 }
 
 int disassembleFile(const char* path) {
 
     ObjString* pathString = copyString(path, (int)strlen(path));
-    tempRootPush(STRING_VAL(pathString));
 
     Value compilerResult;
     InterpretResult result = compileScript(pathString, &compilerResult);
-    tempRootPush(compilerResult);
 
     Value compileErrors = structField(compilerResult, 0);
     Value compilerResultClosure = structField(compilerResult, 1);
@@ -127,9 +125,10 @@ int disassembleFile(const char* path) {
         vm_free(source);
     }
 
-    tempRootPop();
-    tempRootPop();
-    tempRootPop();
-    tempRootPop();
+    vm_value_owned(&compilerResultClosure);
+    vm_value_owned(&compileErrors);
+    vm_value_owned(&compilerResult);
+    vm_object_owned(&pathString->obj);
+
     return returnCode;
 }

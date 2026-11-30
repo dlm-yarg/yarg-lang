@@ -45,7 +45,6 @@ typedef struct ObjRoutine {
     Obj obj;
 
     vm_mutex lock;
-    bool locked;
 
     CallFrame frames[FRAMES_MAX];
     int frameCount;

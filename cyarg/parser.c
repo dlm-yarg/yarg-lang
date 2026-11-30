@@ -18,6 +18,20 @@
 #include "routine.h"
 #include "packed_containers.h"
 
+#if DEBUG_PARSER_STACK
+#include "stdio.h"
+inline static void wn_debug_print(char const *f, int l, size_t i, size_t o) {
+    fprintf(stderr, "%s(%d) W unowned count:%zu->%zu\n", f, l, i, o);
+}
+#define WN_ENTRY        size_t _wn_entry_ = routineStackSize(parser->context), _tr_entry_ = gcUnownedCount()
+#define WN_EXIT(EX)     do { size_t _tr_exit_ = gcUnownedCount(); \
+                             assert(routineStackSize(parser->context) - _wn_entry_ - (EX) == 0); \
+                             if (_tr_exit_ - _tr_entry_ != 0) wn_debug_print(__FILE__, __LINE__, _tr_entry_, _tr_exit_); } while (0)
+#else
+#define WN_ENTRY
+#define WN_EXIT(EX) do;while(0)
+#endif
+
 typedef enum {
     PREC_NONE,
     PREC_ASSIGNMENT, // =
@@ -71,9 +85,6 @@ void markParser(ObjParser* parser) {
 void gc_freeParser(ObjParser* parser) {
     gc_freeDynamicObjArray(&parser->errors);
 }
-
-#define WN_ENTRY        size_t _wn_entry_ = routineStackSize(parser->context), _tr_entry_ = tempRootDebugSize(); do { assert(tempRootDebugSize() > 0); } while (0)
-#define WN_EXIT(EX)     do { assert(routineStackSize(parser->context) - _wn_entry_ - (EX) == 0); assert(tempRootDebugSize() - _tr_entry_ == 0); } while (0)
 
 void pushWorkingNode(ObjParser* parser, Obj* obj) {
     push(parser->context, IMPL_OBJ_VAL(obj));
@@ -131,7 +142,7 @@ void errorAt(ObjParser* parser, Token* token, const char* report) {
     ObjString* errorString = takeString(message, (int) messageLength);
 
     appendToDynamicObjArray(&parser->errors, (Obj*)errorString);
-    tempRootPop(); // errorString
+    vm_object_owned(&errorString->obj);
 }
 
 void error(ObjParser* parser, const char* message) {
@@ -296,7 +307,7 @@ static void appendInitializer(ObjParser* parser, ObjExprCollectionInitializer* c
 
         ObjExprPair* pair = newExprPair((ObjExpr*)key_or_item, (ObjExpr*)value);
         appendToDynamicObjArray(&collection->initializers, (Obj*)pair);
-        assert(tempRootPop().as.obj == &pair->expr.obj);
+        vm_object_owned(&pair->expr.obj);
         collection->isMap = true;
         popWorkingNode(parser); // value
     } else {
@@ -328,7 +339,7 @@ static ObjExpr* super_(ObjParser* parser, bool canAssign) {
 
     if (match(parser, TOKEN_LEFT_PAREN)) {
         super_->call = newExprCall();
-        tempRootPop();
+        vm_object_owned(&super_->call->expr.obj);
         expressionList(parser, &super_->call->arguments);
     }
     WN_EXIT(1);
@@ -345,7 +356,7 @@ static ObjExpr* dot(ObjParser* parser, bool canAssign) {
         popWorkingNode(parser);
     } else if (match(parser, TOKEN_LEFT_PAREN)) {
         expr->call = newExprCall();
-        tempRootPop();
+        vm_object_owned(&expr->expr.obj);
         expressionList(parser, &expr->call->arguments);
     }
     WN_EXIT(1);
@@ -356,7 +367,7 @@ static ObjExpr* deref(ObjParser* parser, bool canAssign) {
     WN_ENTRY;
     ObjExprCollectionElement* elmt = newExprCollectionElement();
     pushWorkingNode(parser, (Obj*)elmt);
-    assert(tempRootPop().as.obj == &elmt->expr.obj);
+    vm_object_owned(&elmt->expr.obj);
 
     elmt->element = parsePrecedence(parser, PREC_ASSIGNMENT);   // prevents assignment within []
     popWorkingNode(parser); // elmt->element->obj
@@ -375,13 +386,13 @@ static ObjExpr* collectioninit(ObjParser* parser, bool canAssign) {
     WN_ENTRY;
     ObjExprCollectionInitializer* collection = newExprCollectionInitializer();
     pushWorkingNode(parser, (Obj*)collection);
-    assert(tempRootPop().as.obj == &collection->expr.obj);
+    vm_object_owned(&collection->expr.obj);
 
     collectionInitializers(parser, collection);
     consume(parser, TOKEN_RIGHT_SQUARE_BRACKET, "Expect ']' initialising map or array.");
 
     collection->cardinality = (ObjExpr*) newExprNumberFromCint(collection->initializers.objectCount);
-    assert(tempRootPop().as.obj == &collection->cardinality->obj);
+    vm_object_owned(&collection->cardinality->obj);
 
     WN_EXIT(1);
     return (ObjExpr*)collection;
@@ -392,7 +403,7 @@ static ObjExpr* call(ObjParser* parser, bool canAssign) {
     if (parser->prevExpr && parser->prevExpr->obj.type == OBJ_EXPR_BUILTIN) {
         ObjExprCallBuiltin* call = newExprCallBuiltin((ObjExprBuiltin*)parser->prevExpr);
         pushWorkingNode(parser, (Obj*)call);
-        tempRootPop();
+        vm_object_owned(&call->expr.obj);
         expressionList(parser, &call->arguments);
         if (call->callee->builtin == EXPR_BUILTIN_LEN && call->arguments.objectCount != 1) {
             errorAt(parser, &parser->previous, "len expects exactly one argument.");
@@ -404,7 +415,7 @@ static ObjExpr* call(ObjParser* parser, bool canAssign) {
         ObjExprCall* call;
         call = newExprCall();
         pushWorkingNode(parser, (Obj*)call);
-        tempRootPop();
+        vm_object_owned(&call->expr.obj);
 
         expressionList(parser, &call->arguments);
         WN_EXIT(1);
@@ -413,9 +424,7 @@ static ObjExpr* call(ObjParser* parser, bool canAssign) {
 }
 
 static ObjExpr* string(ObjParser* parser, bool canAssign) {
-    WN_ENTRY;
     ObjExpr* e = (ObjExpr*) newExprString(parser->context, parser->previous.start + 1, parser->previous.length - 2);
-    WN_EXIT(1);
     return e;
 }
 
@@ -429,7 +438,7 @@ static ObjExpr* literal(ObjParser* parser, bool canAssign) {
         default: e = NULL;  break;// Unreachable.
     }
     pushWorkingNode(parser, &e->obj);
-    tempRootPop();
+    vm_object_owned(&e->obj);
     WN_EXIT(1);
     return e;
 }
@@ -474,7 +483,7 @@ static ObjExpr* builtin(ObjParser* parser, bool canAssign) {
         default:                        e = NULL;                                                       break; // Unreachable.
     }
     pushWorkingNode(parser, &e->obj);
-    tempRootPop();
+    vm_object_owned(&e->obj);
     WN_EXIT(e != 0);
     return e;
 }
@@ -487,7 +496,7 @@ static ObjStmtFieldDeclaration* fieldStmt(ObjParser* parser) {
     } else {
         type = (ObjExpr*) newExprLiteral(EXPR_LITERAL_NIL);
         pushWorkingNode(parser, (Obj*)type);
-        tempRootPop(); // type
+        vm_object_owned(&type->obj);
     }
 
     ObjExpr* offset = NULL;
@@ -496,7 +505,7 @@ static ObjStmtFieldDeclaration* fieldStmt(ObjParser* parser) {
     } else {
         offset = (ObjExpr*) newExprLiteral(EXPR_LITERAL_NIL);
         pushWorkingNode(parser, (Obj*)offset);
-        tempRootPop();
+        vm_object_owned(&offset->obj);
     }
 
     consume(parser, TOKEN_IDENTIFIER, "Expect name of field.");
@@ -516,7 +525,7 @@ static ObjExprTypeStruct* structExpression(ObjParser* parser) {
 
     ObjExprTypeStruct* struct_declaration = newExprTypeStruct();
     pushWorkingNode(parser, (Obj*)struct_declaration);
-    tempRootPop();
+    vm_object_owned(&struct_declaration->expr.obj);
 
     while (!check(parser, TOKEN_RIGHT_BRACE)) {
         ObjStmtFieldDeclaration* field = fieldStmt(parser);
@@ -534,7 +543,7 @@ static void consumeCollectionIndex(ObjParser* parser, ObjExpr* cursor) {
     if (match(parser, TOKEN_LEFT_SQUARE_BRACKET)) {
 
         cursor->nextExpr = (ObjExpr*) ALLOCATE_OBJ(ObjExprTypeIndexedCollection, OBJ_EXPR_TYPE_INDEXED_COLLECTION);
-        assert(valuesEqual(tempRootPop(), IMPL_OBJ_VAL(cursor->nextExpr)));
+        vm_object_owned(&cursor->nextExpr->obj);
 
         ObjExprTypeIndexedCollection* collection = (ObjExprTypeIndexedCollection*)cursor->nextExpr;
 
@@ -583,7 +592,7 @@ static ObjExpr* type(ObjParser* parser, bool canAssign) {
             default: expression = NULL; // Unreachable
             }
             pushWorkingNode(parser, (Obj*)expression);
-            tempRootPop();
+            vm_object_owned(&expression->obj);
         }
         consumeCollectionIndex(parser, expression);
 
@@ -620,7 +629,7 @@ static ObjExpr* unary(ObjParser* parser, bool canAssign) {
     ObjExprOperation* expr = newExprOperation(rhs, op);
     popWorkingNode(parser); // rhs
     pushWorkingNode(parser, &expr->expr.obj);
-    tempRootPop(); // expr
+    vm_object_owned(&expr->expr.obj);
     WN_EXIT(1);
     return &expr->expr;
 }
@@ -640,7 +649,7 @@ static ObjExpr* unaryPlace(ObjParser* parser, bool canAssign) {
     ObjExprOperation* expr = newExprOperation(rhs, op);
     popWorkingNode(parser);
     pushWorkingNode(parser, (Obj*)expr);
-    tempRootPop(); // expr
+    vm_object_owned(&expr->expr.obj);
 
     if (op == EXPR_OP_DEREF_PTR) {
 
@@ -660,7 +669,7 @@ static ObjExpr* grouping(ObjParser* parser, bool canAssign) {
     ObjExprGrouping* grp = newExprGrouping(expr);
     popWorkingNode(parser); // expr
     pushWorkingNode(parser, &grp->expr.obj);
-    tempRootPop(); // grp
+    vm_object_owned(&grp->expr.obj);
     WN_EXIT(1);
     return (ObjExpr*)grp;
 }
@@ -671,7 +680,7 @@ static ObjExpr* and_(ObjParser* parser, bool canAssign) {
     ObjExprOperation* expr = newExprOperation(rhs, EXPR_OP_LOGICAL_AND);
     popWorkingNode(parser); // rhs
     pushWorkingNode(parser, &expr->expr.obj);
-    tempRootPop(); // expr
+    vm_object_owned(&expr->expr.obj);
     WN_EXIT(1);
     return (ObjExpr*) expr;
 }
@@ -682,7 +691,7 @@ static ObjExpr* or_(ObjParser* parser, bool canAssign) {
     ObjExprOperation* expr = newExprOperation(rhs, EXPR_OP_LOGICAL_OR);
     popWorkingNode(parser); // rhs
     pushWorkingNode(parser, &expr->expr.obj);
-    tempRootPop(); // expr
+    vm_object_owned(&expr->expr.obj);
     WN_EXIT(1);
     return (ObjExpr*) expr;
 }
@@ -719,7 +728,7 @@ static ObjExpr* binary(ObjParser* parser, bool canAssign) {
     ObjExprOperation* expr = newExprOperation(rhs, op);
     popWorkingNode(parser); // rhs
     pushWorkingNode(parser, &expr->expr.obj);
-    tempRootPop();
+    vm_object_owned(&expr->expr.obj);
     WN_EXIT(1);
     return (ObjExpr*) expr;
 }
@@ -852,7 +861,7 @@ static ObjExpr* number(ObjParser* parser, bool canAssign) {
         int_set_u(value, &val->bigInt);
     }
     pushWorkingNode(parser, &val->expr.obj);
-    tempRootPop();
+    vm_object_owned(&val->expr.obj);
     WN_EXIT(1);
     return &val->expr;
 }
@@ -865,7 +874,7 @@ static ObjExpr* address(ObjParser* parser, bool canAssign) {
 
     ObjExprAddress* val = newExprAddress(value);
     pushWorkingNode(parser, &val->expr.obj);
-    tempRootPop();
+    vm_object_owned(&val->expr.obj);
     WN_EXIT(1);
     return &val->expr;
 }
@@ -1092,7 +1101,7 @@ static ObjExpr* typeExpression(ObjParser* parser) {
             }
             if (expression) {
                 pushWorkingNode(parser, &expression->obj);
-                tempRootPop();
+                vm_object_owned(&expression->obj);
             }
         }
     }
@@ -1386,7 +1395,7 @@ Value parse(ObjRoutine* routine) {
     if (parser->errors.objectCount > 0) {
         Value v = duplicateAsValueArray(&parser->errors);
         push(routine, v);
-        tempRootPop();
+        vm_value_owned(&v);
         TR_EXIT(0);
         RS_EXIT(1);
         return v;

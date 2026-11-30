@@ -174,7 +174,7 @@ bool syncBuiltin(ObjRoutine *routine, int argCount)
         // log entries created with vm_(re)alloc, so we can take ownership.
         ObjString *s = takeString(log->i_[i], (int)strlen(log->i_[i]));
         setArrayElement(resultArrayVal, i, STRING_VAL(s));
-        tempRootPop(); // s
+        vm_object_owned(&s->obj);
         TR_EXIT(1);
     }
     vm_free(log->i_);
@@ -183,7 +183,7 @@ bool syncBuiltin(ObjRoutine *routine, int argCount)
     log->e_ = 0;
 
     push(routine, resultArrayVal);
-    tempRootPop(); // resultArrayVal
+    vm_value_owned(&resultArrayVal);
 
     TR_EXIT(0);
     RS_EXIT(1);

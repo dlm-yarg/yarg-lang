@@ -25,7 +25,7 @@ void fprintValue(FILE* op, Value value) {
     } else {
         ObjString* string = valueToString(value);
         FPRINTMSG(op, "%s", string->chars);
-        tempRootPop();
+        vm_object_owned(&string->obj);
     }
 }
 
@@ -36,7 +36,7 @@ void printObj(const Obj* object) {
 void fprintObj(FILE* op, const Obj* object) {
     ObjString* string = objectToString(object);
     FPRINTMSG(op, "%s", string->chars);
-    tempRootPop();
+    vm_object_owned(&string->obj);
 }
 
 static void printSourceLine(const char* source, uint16_t line) {

@@ -11,6 +11,7 @@ var rate0 = uint32(1000000);
 var timerawl0 = uint32(peek(timer.timerawl));
 
 fun handler0() {
+print 0;
     poke timer.intr, uint32(REG_ALIAS_SET_BITS), 1; // 1 << 0
     var overflow = share(chan0, p0);
     if (overflow) {
@@ -63,8 +64,14 @@ while (v < 100) {
 
 irq_set_enabled(timer_irq[0], false);
 
+print "Finished Single Interrupt BM";
+for (var dd = 0; dd < 10000; )
+    dd = 1 + dd;
+
 
 //////////////////////////////////////////////////////////////////////////////////////////////
+
+print "Starting Two Interrupt BM";
 var handlers = ["TIMER_IRQ_0": ["addr" : handler_address0, "chan" :chan0]];
 
 var p1 = uint32(0);
@@ -77,6 +84,7 @@ timerawl0 = uint32(peek(timer.timerawl));
 var timerawl1 = timerawl0;
 
 fun handler1() {
+print 1;
     poke timer.intr, uint32(REG_ALIAS_SET_BITS), 2; // 1 << 1
     var overflow = share(chan1, p1);
     if (overflow) {
@@ -102,29 +110,41 @@ irq_add_shared_handler(1, handler_address1, 1);
 handlers["TIMER_IRQ_1"] = ["addr" : handler_address1, "chan" : chan1];
 
 poke timer.inte, uint32(REG_ALIAS_SET_BITS), uint32(1) << uint32(1);
-irq_set_enabled(timer_irq[0], true);
-irq_set_enabled(timer_irq[1], true);
-timerawl1 = rate1 + timerawl1;
-poke timer.alarm[1], timerawl1;
 
 // do 1000 interrupts receiving in a sync_group -- todo go until N (4?) rate increases
 
 var channels = [handlers["TIMER_IRQ_0"]["chan"], handlers["TIMER_IRQ_1"]["chan"]];
 var group = make_sync_group(channels);
 
-// kick off interrupts for simulation -- TIMER_IRQ_0 already pending
+print "Enable IRQs";
+irq_set_enabled(timer_irq[0], true);
+irq_set_enabled(timer_irq[1], true);
+timerawl1 = rate1 + timerawl1;
+poke timer.alarm[1], timerawl1;
+
+p0 = uint32(11);
+p1 = uint32(22);
+v = [499, 499];
+
+test_interrupt("TIMER_IRQ_0");
+r = r + string(test_sync())+ "\
+";
 test_interrupt("TIMER_IRQ_1");
 r = r + string(test_sync())+ "\
 ";
 
-v = [499, 499];
 currentRate0 = uint32(0);
 var currentRate1 = currentRate0;
 while (v[1] < 500000) {
     v = receive(group);
+print group;
     print string(v[0]) + ":" + string(p0) + ", " + string(v[1]) + ":" + string(p1);
-    test_interrupt("TIMER_IRQ_0");
-    test_interrupt(1);
+    if (v[0] != nil) {
+        test_interrupt("TIMER_IRQ_0");
+    }
+    if (v[1] != nil) {
+        test_interrupt("TIMER_IRQ_1");
+    }
     r = r + string(test_sync())+ "\
 ";
     var rate = cpeek(chanRate0);

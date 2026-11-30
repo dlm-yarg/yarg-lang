@@ -124,9 +124,7 @@ bool addSlice(ObjRoutine* routine, ObjStackSlice* sliceObj) {
 
 ObjRoutine* newRoutine() {
     ObjRoutine* routine = ALLOCATE_OBJ(ObjRoutine, OBJ_ROUTINE);
-    tempObjRootPush((Obj*)routine);
     initRoutine(routine);
-    tempRootPop();
     return routine;
 }
 
@@ -447,7 +445,7 @@ void routineCaptureUpvalue(ObjRoutine* routine, ObjClosure* closure, int i, bool
             }
 
             closure->upvalues[i] = createdUpvalue;
-            tempRootPop();
+            vm_object_owned(&createdUpvalue->obj);
         }
     } else {
         closure->upvalues[i] = frame->closure->upvalues[index];
@@ -504,7 +502,7 @@ void runtimeError(ObjRoutine* routine, const char* format, ...) {
     int written = vsnprintf(message_buffer, buffer_required + 1, format, args);
     ObjString* errorMessage = takeString(message_buffer, written);
     appendToDynamicObjArray(&routine->runtimeErrors, (Obj*)errorMessage);
-    assert(tempRootPop().as.obj == &errorMessage->obj);
+    vm_object_owned(&errorMessage->obj);
     va_end(args);
 
     for (int i = routine->frameCount - 1; i >= 0; i--) {
@@ -523,13 +521,13 @@ void runtimeError(ObjRoutine* routine, const char* format, ...) {
         int written = snprintf(buffer, buffer_required + 1, "[line %d] in %s", line, scriptName);
         ObjString *s = takeString(buffer, written);
         appendToDynamicObjArray(&routine->runtimeErrors, &s->obj);
-        assert(tempRootPop().as.obj == &s->obj);
+        vm_object_owned(&s->obj);
     }
 
     RS_EXIT(0);
     Value err = duplicateAsValueArray(&routine->runtimeErrors);
     resetRoutine(routine, err);
-    assert(tempRootPop().as.obj == err.as.obj);
+    vm_value_owned(&err);
     TR_EXIT(0);
 }
 
@@ -605,7 +603,7 @@ void push(ObjRoutine* routine, Value value) {
     }
 
     if (addStack) {
-        tempRootPop(); // newSlice
+        vm_object_owned(&newSlice->obj);
     }
 
     TR_EXIT(0);
@@ -794,7 +792,7 @@ static void snprintValueDescription(char* buffer, size_t bufferSize, Value value
         } else {
             snprintf(buffer, bufferSize, "%*.*s", max_width, max_width, valueStr->chars);
         }
-        tempRootPop();
+        vm_object_owned(&valueStr->obj);
     }
     TR_EXIT(0);
 }
@@ -813,7 +811,7 @@ static void snprintTypeDescription(char* buffer, size_t bufferSize, const ObjCon
     } else {
         snprintf(buffer, bufferSize, "%*.*s", max_width, max_width, "any");
     }
-    tempRootPop();
+    vm_object_owned(&typeStr->obj);
     TR_EXIT(0);
 }
 
@@ -831,7 +829,7 @@ static void traceValueStack(ObjRoutine* routine) {
         if (line_cursor == 0) { // first line identifes the routine and the total stack size
             ObjString* routineStr = valueToString(ROUTINE_VAL(routine));
             snprintf(prefix, sizeof(prefix), "%s[%3zu]:", routineStr->chars, stackSize);
-            tempRootPop();
+            vm_object_owned(&routineStr->obj);
         }
         // if this the last line to trace, and there are more stack elements skipped, then indicate that with an ellipsis
         if (line_cursor == max_lines - 1 && line_cursor != stack_lines - 1) {
