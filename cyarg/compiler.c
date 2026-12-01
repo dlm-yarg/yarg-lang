@@ -137,7 +137,7 @@ static void errorAtValue(Value location, const char* message) {
     push(current->context, STRING_VAL(locationString));
     vm_object_owned(&locationString->obj);
     errorAt(locationString->chars, message);
-    pop(current->context);
+    pop1(current->context);
 }
 
 
@@ -639,7 +639,7 @@ static void generateExprCollectionInit(ObjExprCollectionInitializer* collection)
             vm_object_owned(&element->obj);
             generateExpr((ObjExpr*)item_or_pair);
             emitByte(OP_SET_ELEMENT);
-            pop(current->context);
+            pop1(current->context);
         }
     }
 }
@@ -699,8 +699,7 @@ static void generateExprSuper(ObjExprSuper* super) {
         emitBytes(OP_GET_SUPER, name);
     }
 
-    pop(current->context);
-    pop(current->context);
+    popN(current->context, 2);
 }
 
 static void generateExprType(ObjExprTypeLiteral* type) {
@@ -1103,7 +1102,7 @@ static void generateStmtClassDeclaration(ObjStmtClassDeclaration* decl) {
         generateGetNamedVariable(decl->name);
         emitByte(OP_INHERIT);
         classCompiler.hasSuperclass = true;
-        pop(current->context); // super
+        pop1(current->context); // super
     }
 
     // Make the class name conveniently available on the stack for method definition.

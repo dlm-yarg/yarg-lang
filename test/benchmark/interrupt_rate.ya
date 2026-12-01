@@ -47,9 +47,9 @@ test_interrupt("TIMER_IRQ_0");
 r = r + string(test_sync()) + "\
 ";
 
-var v = uint32(99);
+var v = uint32(1);
 var currentRate0 = uint32(0);
-while (v < 100) {
+while (v < 10) {
     v = receive(chan0);
     test_interrupt("TIMER_IRQ_0");
     r = r + string(test_sync())+ "\
@@ -137,7 +137,6 @@ currentRate0 = uint32(0);
 var currentRate1 = currentRate0;
 while (v[1] < 500000) {
     v = receive(group);
-print group;
     print string(v[0]) + ":" + string(p0) + ", " + string(v[1]) + ":" + string(p1);
     if (v[0] != nil) {
         test_interrupt("TIMER_IRQ_0");

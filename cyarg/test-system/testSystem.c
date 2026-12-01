@@ -10,6 +10,7 @@
 #include "testIntrinsics.h"
 #include "../object.h"
 #include "../memory.h"
+#include "../object_gc.h"
 
 #include <pthread.h>
 #include <stdbool.h>
@@ -17,6 +18,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 enum TsExpectedType
 {
@@ -94,8 +96,8 @@ static void *simulateInterrupt(void *); // thread entry
 static TestSystem *self(void);
 static void extend(void *, size_t); // ensure appropriate mutex is held
 
-static size_t read(size_t address);
-static void write(size_t address, size_t value);
+static size_t sRead(size_t address);
+static void sWrite(size_t address, size_t value);
 static void addInterruptHandler(uint32_t intId, void (*address)(void));
 static void removeInterruptHandler(uint32_t intId, void (*address)(void));
 static void tslog(char const *, ...);
@@ -221,12 +223,12 @@ void ts_end_session(void) {
 
 size_t tsRead(size_t address)
 {
-    return read(address);
+    return sRead(address);
 }
 
 void tsWrite(size_t address, size_t value)
 {
-    write(address, value);
+    sWrite(address, value);
 }
 
 void tsAddInterruptHandler(uint32_t intId, void (*address)(void))
@@ -307,7 +309,10 @@ void *simulateInterrupt(void *indexAsP) // thread entry
 
         if (theIsr != 0)
         {
+            TR_ENTRY;
             (*theIsr)();
+            usleep(500);
+            TR_EXIT(0);
         }
         else
         {
@@ -322,7 +327,7 @@ void *simulateInterrupt(void *indexAsP) // thread entry
 }
 
 // system under test interface
-size_t read(size_t address)
+size_t sRead(size_t address)
 {
     TestSystem *ts = self();
 
@@ -404,7 +409,7 @@ size_t read(size_t address)
     return valueWrittenOrSet;
 }
     
-void write(size_t address, size_t value)
+void sWrite(size_t address, size_t value)
 {
     TestSystem *ts = self();
     {
@@ -578,6 +583,7 @@ void tslog(char const *s, ...)
 // test code interface
 TsLog *testIntrinsicsSync(void)
 {
+    TR_ENTRY;
     printf("Waiting for interrupts to be simulated - ");
     TestSystem *ts = self();
 
@@ -661,6 +667,7 @@ TsLog *testIntrinsicsSync(void)
     }
 
     printf("done\n");
+    TR_EXIT(0);
 
     {
         assert(pthread_mutex_lock(&ts->expected_.mutex_) == 0);

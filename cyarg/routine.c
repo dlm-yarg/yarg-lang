@@ -133,7 +133,7 @@ void runAndRenter(ObjRoutine* routine) {
     TR_ENTRY;
     InterpretResult execResult = run(routine);
     if (execResult == INTERPRET_OK) {
-        pop(routine);
+        pop1(routine);
         pushEntryElements(routine);
         enterEntryFunction(routine);
     } else {
@@ -281,7 +281,7 @@ void op_close_upvalues(ObjRoutine* routine) {
     routineMutexEnter(routine);
     closeUpvalues(routine, routine->stackTopIndex - 1);
     routineMutexLeave(routine);
-    pop(routine);
+    pop1(routine);
     TR_EXIT(0);
     RS_EXIT(-1);
 }
@@ -540,12 +540,6 @@ static ValueCell* slot(ObjRoutine* routine, size_t index) {
 void push(ObjRoutine* routine, Value value) {
     RS_ENTRY;
     TR_ENTRY;
-    if (IS_CLOSURE(value) && AS_CLOSURE(value)->function->fName != 0 && strcmp(AS_CLOSURE(value)->function->fName->chars, "getRawHostArgument")==0) {
-        routine=routine;
-    }
-    if (IS_FUNCTION(value) && AS_FUNCTION(value)->fName != 0 && strcmp(AS_FUNCTION(value)->fName->chars, "getRawHostArgument")==0) {
-        routine=routine;
-    }
     bool addStack = false;
     bool overflow;
     routineMutexEnter(routine);
@@ -591,7 +585,7 @@ void push(ObjRoutine* routine, Value value) {
         enlargeDynamicObjArray(&routine->additionalSlicesArray, newObjArray, newCapacity);
     }
     if (addStack && routine->addSlice) {
-        overflow = !routine->addSlice(routine, newSlice);
+        overflow = !routine->addSlice(routine, newSlice); ////// can’t call this with routine mutex held
     } else {
         overflow = false;
     }
@@ -642,6 +636,16 @@ void popN(ObjRoutine* routine, size_t count) {
     routineMutexLeave(routine);
     TR_EXIT(0);
     RS_EXIT(-count);
+}
+
+void pop1(ObjRoutine* routine) {
+    RS_ENTRY;
+    TR_ENTRY;
+    routineMutexEnter(routine);
+    routine->stackTopIndex--;
+    routineMutexLeave(routine);
+    TR_EXIT(0);
+    RS_EXIT(-1);
 }
 
 void popNBehindTop(ObjRoutine* routine, size_t count) {

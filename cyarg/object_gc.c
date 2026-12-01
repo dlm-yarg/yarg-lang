@@ -128,6 +128,44 @@ void gc_own_object(Obj const *object) {
 #endif // DEBUG_GC_ALLOC
 }
 
+void gc_disown_object(Obj const* object) {
+    if (object == 0) return;
+
+    Obj *p = 0;
+    Obj *i = vm_objects.ownedObjects;
+    while (i != 0) {
+        if (i == object) {
+            if (p == 0) {
+                // found at the head
+                vm_objects.ownedObjects = i->next;
+            } else {
+                // found down the list
+                p->next = i->next;
+            }
+            break;
+        }
+        p = i;
+        i = i->next;
+    }
+
+    if (i != 0) {
+        i->next = vm_objects.unownedObjects;
+        vm_objects.unownedObjects = i;
+    }
+
+
+#if DEBUG_GC_ALLOC
+    static int yCount = 0;
+    if (i == 0) {
+        // not found - this is probably not a bug. This is a place to watchpoint in case this is a duplicate call.
+        // 1) Another context may have given ownership just before this one. Not a bug.
+        // 2) The obj is already owned e.g. interred strings or member of packed collection. Not really a bug because determining if it is a new alloc is often difficult.
+        // 3) The allocer is calling gc_own_object() twice. This is a bug.
+        yCount++;
+    }
+#endif // DEBUG_GC_ALLOC
+}
+
 size_t gcUnownedCount(void) {
     size_t c = 0;
     vm_mutex_enter_blocking(vm_objects.mutex);
@@ -148,12 +186,12 @@ void gc_objects(size_t newSize) {
     size_t before = heap_bytes_allocated();
 #ifdef DEBUG_STRESS_GC
     collectGarbage();
-#endif
-
-    before += newSize;
-    if (before > vm_objects.nextGC) {
+#else
+    if (before + newSize > vm_objects.nextGC) {
         collectGarbage();
     }
+#endif
+    size_t after = heap_bytes_allocated();
 }
 
 extern void *fff;
@@ -277,12 +315,13 @@ static void collectGarbage() {
 
 }
 
-void printObjects() {
+void printObjects() { // todo - not much use as fprintObj() needs vm_objects.mutex
+    vm_mutex_enter_blocking(vm_objects.mutex);
     PRINTERR("=== Owned Objects ===\n");
     Obj* object = vm_objects.ownedObjects;
     size_t count = 0;
     while (object != NULL) {
-        PRINTERR("%p ", (void*)object);
+        PRINTERR("%p ", object);
         fprintObj(stderr, object);
         PRINTERR("\n");
         object = object->next;
@@ -292,11 +331,11 @@ void printObjects() {
     object = vm_objects.unownedObjects;
     size_t unowned_count = 0;
     while (object != NULL) {
-        PRINTERR("%p ", (void*)object);
+        PRINTERR("%p ", object);
         fprintObj(stderr, object);
         PRINTERR("\n");
         object = object->next;
         unowned_count++;
     }
-    PRINTERR("=== End Objects (%zu == %zu + %zu) ===\n", count, unowned_count, count+ unowned_count);
+    PRINTERR("=== End Objects (%zu + %zu == %zu) ===\n", count, unowned_count, count+ unowned_count);
 }

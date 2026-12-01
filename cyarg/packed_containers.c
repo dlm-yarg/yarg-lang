@@ -342,8 +342,7 @@ Value allocValueArray(size_t length) {
     const ObjConcreteYargType* arrayType = newYargArrayTypeFromType(NULL, length);
 
     Value result = defaultArrayValue(arrayType);
-    vm_object_owned(&arrayType->obj);
-    TR_EXIT(1);
+    TR_EXIT(2); // type and obj
     return result;
 }
 

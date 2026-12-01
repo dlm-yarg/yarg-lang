@@ -107,6 +107,7 @@ ObjString* channelToString(const ObjChannelContainer* channel) {
     for (int i = 0; i < channel->occupied; i++) {
         ObjString* valueStr = valueToString(channel->buffer[cursor]);
         snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, "%s", valueStr->chars);
+        vm_object_owned(&valueStr->obj);
         string_cursor = strlen(buffer);
         if (i < channel->occupied - 1) {
             snprintf(buffer + string_cursor, sizeof(buffer) - string_cursor, ", ");

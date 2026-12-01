@@ -51,6 +51,10 @@ void vm_value_owned(Value const *v) {
     }
 }
 
+void vm_object_unowned(Obj *o) {
+    gc_disown_object(o);
+}
+
 ObjString* objectToString(const Obj* value) {
     switch (value->type) {
         case OBJ_BOUND_METHOD: {

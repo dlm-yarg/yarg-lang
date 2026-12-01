@@ -175,7 +175,7 @@ bool syncBuiltin(ObjRoutine *routine, int argCount)
         ObjString *s = takeString(log->i_[i], (int)strlen(log->i_[i]));
         setArrayElement(resultArrayVal, i, STRING_VAL(s));
         vm_object_owned(&s->obj);
-        TR_EXIT(1);
+        TR_EXIT(2);
     }
     vm_free(log->i_);
     log->i_ = NULL;

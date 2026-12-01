@@ -68,7 +68,7 @@ ObjParser* newParser(ObjRoutine* routine, ObjAst* ast, ObjScanner* scanner) {
     parser->prevExpr = NULL;
     parser->scanner = scanner;
     initDynamicObjArray(&parser->errors);
-    pop(routine);
+    pop1(routine);
     TR_EXIT(1);
     RS_EXIT(-1);
     return parser;
@@ -91,7 +91,7 @@ void pushWorkingNode(ObjParser* parser, Obj* obj) {
 }
 
 void popWorkingNode(ObjParser* parser) {
-    pop(parser->context);
+    pop1(parser->context);
 }
 
 void popNBehindTopWorkingNode(ObjParser* parser, size_t count) {
@@ -1331,7 +1331,7 @@ static void placeAliasDeclaration(ObjParser* parser, ObjStmtPlaceDeclaration* pl
 
     consume(parser, TOKEN_IDENTIFIER, "Expect place name.");
     appendPlaceAlias(parser->context, place, location, parser->previous.start, parser->previous.length);
-    pop(parser->context);
+    pop1(parser->context);
 
     consume(parser, TOKEN_SEMICOLON, "Expect ';' after place declaration.");
     WN_EXIT(0);

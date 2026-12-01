@@ -98,7 +98,8 @@ typedef union {
     struct ObjFunction* f;
     struct ObjClosure* c;
     struct ObjRoutine* r;
-    struct ObjOwningPackedContainer* st;
+    struct ObjOwningPackedContainer* opc;
+    struct ObjPackedContainer* pc;
 } AnyValue;
 
 typedef struct ObjConcreteYargType {

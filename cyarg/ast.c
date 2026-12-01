@@ -80,7 +80,7 @@ void appendPlaceAlias(ObjRoutine* routine, ObjStmtPlaceDeclaration* place, ObjEx
     vm_object_owned(&alias->name->obj);
     alias->location = location;
     appendToDynamicObjArray(&place->aliases, (Obj*)alias);
-    pop(routine);
+    pop1(routine);
     TR_EXIT(0);
     RS_EXIT(0);
 }
@@ -737,5 +737,6 @@ void printSourceValue(FILE* op, Value value) {
     TR_ENTRY;
     ObjString* str = valueAsSourceString(value);
     fprintf(op, "%s", str->chars);
-    TR_EXIT(-1);
+    vm_object_owned(&str->obj);
+    TR_EXIT(0);
 }

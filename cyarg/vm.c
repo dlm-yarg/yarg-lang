@@ -372,7 +372,7 @@ static void bindMethod(ObjRoutine* routine, ObjClass* klass, ObjString* name) {
     }
 
     ObjBoundMethod* bound = newBoundMethod(peek(routine, 0), AS_CLOSURE(method));
-    pop(routine);
+    pop1(routine);
     push(routine, BOUNDMETHOD_VAL(bound));
     vm_object_owned(&bound->obj);
 }
@@ -381,7 +381,7 @@ static void defineMethod(ObjRoutine* routine, ObjString* name) {
     Value method = peek(routine, 0);
     ObjClass* klass = AS_CLASS(peek(routine, 1));
     keyValueStoreSetValue(&klass->methods, name, &method);
-    pop(routine);
+    pop1(routine);
 }
 
 static bool derefArrayElement(ObjRoutine* routine) {
@@ -416,8 +416,7 @@ static bool derefArrayElement(ObjRoutine* routine) {
         vm_value_owned(&arrayVal);
     }
 
-    pop(routine);
-    pop(routine);
+    popN(routine, 2);
     push(routine, result);
     vm_value_owned(&result);
     TR_EXIT(0);
@@ -436,8 +435,7 @@ static bool derefMapElement(ObjRoutine* routine) {
     if (!keyValueStoreGetValue(&map->entries, AS_STRING(key), &result)) {
         result = NIL_VAL;
     }
-    pop(routine);
-    pop(routine);
+    popN(routine, 2);
     push(routine, result);
     return true;
 }
@@ -454,8 +452,7 @@ static bool derefStructElement(ObjRoutine* routine) {
     size_t index = as_positive_integer(indexVal);
     Value result = structField(container, index);
 
-    pop(routine);
-    pop(routine);
+    popN(routine, 2);
     push(routine, result);
     vm_value_owned(&result);
     return true;
@@ -529,8 +526,7 @@ static void op_set_element(ObjRoutine* routine) {
     }
 
     if (result) {
-        pop(routine);
-        pop(routine);
+        popN(routine, 2);
     }
 }
 
@@ -539,7 +535,7 @@ static void derefPtr(ObjRoutine* routine) {
 
     Value target = pointerDestination(pointerVal);
 
-    pop(routine);
+    pop1(routine);
     push(routine, target);
     vm_value_owned(&target);
 }
@@ -553,8 +549,7 @@ static void concatenate(ObjRoutine* routine) {
     ObjString* a = AS_STRING(peek(routine, 1));
 
     ObjString* result = concatenateStrings(a, b);
-    pop(routine);
-    pop(routine);
+    popN(routine, 2);
     push(routine, STRING_VAL(result));
     vm_object_owned(&result->obj);
 }
@@ -636,17 +631,13 @@ void runtimeBinaryOpTypeError(ObjRoutine* routine, const char* op, const char* m
     Value rhs = peek(routine, 0);
 
     Value lhsType = concrete_typeof(lhs);
-    push(routine, lhsType);
     Value rhsType = concrete_typeof(rhs);
-    push(routine, rhsType);
     ObjString* lhsTypeName = valueToString(lhsType);
-    push(routine, STRING_VAL(lhsTypeName));
-    vm_object_owned(&lhsTypeName->obj);
     ObjString* rhsTypeName = valueToString(rhsType);
-    push(routine, STRING_VAL(rhsTypeName));
-    vm_object_owned(&rhsTypeName->obj);
 
     runtimeError(routine, "%s Operands %s %s must both be %s", op, lhsTypeName->chars, rhsTypeName->chars, message);
+    vm_object_owned(&rhsTypeName->obj);
+    vm_object_owned(&lhsTypeName->obj);
 }
 
 Value op_len(ObjRoutine* context) {
@@ -827,7 +818,7 @@ InterpretResult run(ObjRoutine* routine) {
 
         uint8_t instruction = READ_BYTE();
         static int ssi = 0;
-//        ssi++;
+        ssi++;
         switch (instruction) {
             case OP_CONSTANT: {
                 Value constant = READ_CONSTANT();
@@ -910,7 +901,7 @@ InterpretResult run(ObjRoutine* routine) {
                 vm_mutex_enter_blocking(&vm.env);
                 ObjString* name = READ_STRING();
                 keyValueStoreSet(&vm.globals, name, peekCell(routine, 0));
-                pop(routine);
+                pop1(routine);
                 vm_mutex_exit(&vm.env);
                 break;
             }
@@ -946,15 +937,14 @@ InterpretResult run(ObjRoutine* routine) {
                     TR_EXIT(0);
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                pop(routine);
-                pop(routine);
+                popN(routine, 2);
                 pushTyped(routine, result, targetType);
                 break;
             }
             case OP_INITIALISE_DEFAULT: {
                 Value targetType = peek(routine, 0);
                 Value result = defaultValue(targetType);
-                popN(routine, 1);
+                pop1(routine);
                 pushTyped(routine, result, targetType);
                 vm_value_owned(&result);
                 break;
@@ -962,9 +952,8 @@ InterpretResult run(ObjRoutine* routine) {
             case OP_DUPLICATE: {
                 Value rhs = peek(routine, 0);
                 Value lhs = duplicateValue(rhs);
-                pop(routine);
+                pop1(routine);
                 push(routine, lhs);
-                vm_value_owned(&lhs);
                 vm_value_owned(&lhs);
                 break;
             }
@@ -1001,7 +990,7 @@ InterpretResult run(ObjRoutine* routine) {
 
                     Value value;
                     if (keyValueStoreGetValue(&instance->fields, name, &value)) {
-                        pop(routine); // Instance
+                        pop1(routine); // Instance
                         push(routine, value);
                         break;
                     }
@@ -1018,7 +1007,7 @@ InterpretResult run(ObjRoutine* routine) {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     Value result = structField(structVal, index);
-                    pop(routine);
+                    pop1(routine);
                     push(routine, result);
                     vm_value_owned(&result);
                 } else if (isStructPointer(peek(routine, 0))) {
@@ -1033,11 +1022,16 @@ InterpretResult run(ObjRoutine* routine) {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     Value result = structFieldPointer(structVal, index);
+                    vm_value_owned(&structVal);
 
-                    pop(routine);
+                    pop1(routine);
                     push(routine, result);
                     vm_value_owned(&result);
-                    vm_value_owned(&structVal);
+
+                    vm_object_owned(vm_object_alloc(sizeof (Obj), OBJ_INVALID)); // force GC
+                    result.as.obj=result.as.obj;
+                    structVal=structVal;
+
                 } else if (IS_INT(peek(routine, 0))) {
                     Value i = pop(routine);
                     Int *b = AS_INT(i);
@@ -1066,7 +1060,7 @@ InterpretResult run(ObjRoutine* routine) {
                     Value v = peek(routine, 0);
                     keyValueStoreSetValue(&instance->fields, READ_STRING(), &v);
                     Value value = pop(routine);
-                    pop(routine);
+                    pop1(routine);
                     push(routine, value);
                 } else if (IS_STRUCT(peek(routine, 1))) {
                     Value structVal = peek(routine, 1);
@@ -1083,7 +1077,7 @@ InterpretResult run(ObjRoutine* routine) {
                         return INTERPRET_RUNTIME_ERROR;
                     }
                     Value result = pop(routine);                 
-                    pop(routine);
+                    pop1(routine);
                     push(routine, result);
                 }
                 break;
@@ -1301,11 +1295,9 @@ InterpretResult run(ObjRoutine* routine) {
             }
             case OP_PRINT: {
                 ObjString* string = valueToString(peek(routine, 0));
-                push(routine, STRING_VAL(string));
                 printf("%s\n", string->chars);
                 vm_object_owned(&string->obj);
-                pop(routine);
-                pop(routine);
+                pop1(routine);
                 break;
             }
             case OP_POKE: {
@@ -1354,9 +1346,7 @@ InterpretResult run(ObjRoutine* routine) {
 #endif
                 printf("poke 0x%08lx, 0x%08zx\n", nominal_address, val);
 #endif
-                pop(routine);
-                pop(routine);
-
+                popN(routine, 2);
                 break;
             }
             case OP_JUMP: {
@@ -1380,7 +1370,7 @@ InterpretResult run(ObjRoutine* routine) {
                     TR_EXIT(0);
                     return INTERPRET_RUNTIME_ERROR;
                 }
-                popN(routine, 1);
+                pop1(routine);
                 push(routine, result);
                 vm_value_owned(&result);
                 break;
@@ -1485,7 +1475,7 @@ InterpretResult run(ObjRoutine* routine) {
 
                 ObjClass* subclass = AS_CLASS(peek(routine, 0));
                 keyValueStoreAddAll(&AS_CLASS(superclass)->methods, &subclass->methods);
-                pop(routine); // Subclass.
+                pop1(routine); // Subclass.
                 break;
             }
             case OP_METHOD:
@@ -1572,8 +1562,7 @@ InterpretResult run(ObjRoutine* routine) {
                     return INTERPRET_RUNTIME_ERROR;
                 }
 
-                pop(routine);
-                pop(routine);
+                popN(routine, 2);
                 push(routine, YARGTYPE_VAL(typeObject));
                 vm_object_owned(&typeObject->obj);
                 break;
@@ -1587,8 +1576,7 @@ InterpretResult run(ObjRoutine* routine) {
                 Value lhs = peek(routine, 1);
 
                 if (setPointerDestination(lhs, rhs)) {
-                    pop(routine);
-                    pop(routine);
+                    popN(routine, 2);
                     push(routine, rhs);
                 } else {
                     runtimeError(routine, "Cannot set pointer target to incompatible type.");
@@ -1616,10 +1604,7 @@ InterpretResult run(ObjRoutine* routine) {
                 vm_object_owned(&pointerType->obj);
                 Value result = createPackedValueContainerAt((void*)address, pointerType);
 
-                pop(routine);
-
-                pop(routine);
-                pop(routine);
+                popN(routine, 3);
                 push(routine, result);
                 vm_value_owned(&result);
                 break;
@@ -1744,7 +1729,7 @@ void unaryIntOp(ObjRoutine* routine, int op) {
     allocateIntValue(&negI, a->d_);
     int_set_t(a, AS_INT(negI));
     int_neg(AS_INT(negI));
-    pop(routine);
+    pop1(routine);
     push(routine, negI);
     vm_value_owned(&negI);
     TR_EXIT(0);
@@ -1832,3 +1817,4 @@ void binaryIntBoolOp(ObjRoutine* routine, char const *op)
     }
     push(routine, BOOL_VAL(r));
 }
+//

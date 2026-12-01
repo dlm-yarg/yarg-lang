@@ -46,6 +46,7 @@ bool receiveFromRoutine(ObjRoutine* routine, Value* result);
 void push(ObjRoutine* routine, Value value);
 void pushTyped(ObjRoutine* routine, Value value, Value type);
 Value pop(ObjRoutine* routine);
+void pop1(ObjRoutine* routine);
 void popN(ObjRoutine* routine, size_t count);
 void popNBehindTop(ObjRoutine* routine, size_t count);
 void popFrame(ObjRoutine* routine, CallFrame* frame);

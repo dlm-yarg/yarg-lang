@@ -208,7 +208,7 @@ exit:
     if (functions != 0) {
         currentFunction = functions[0];
         for (int i = 1; i < h->numChunks_; i++) {
-            pop(routine); // all functions except currentFunction
+            pop1(routine); // all functions except currentFunction
         }
         vm_free(functions);
     } else {

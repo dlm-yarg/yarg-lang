@@ -371,6 +371,7 @@ void blackenObject(Obj* object) {
         }
         case OBJ_SCANNER: markScanner((ObjScanner*)object); break;
         case OBJ_PARSER: markParser((ObjParser*)object); break;
+        default: break; // todo - log
     }
 }
 
@@ -509,6 +510,7 @@ void freeObject(Obj* object) {
         case OBJ_INT: break;
         case OBJ_SCANNER: break;
         case OBJ_PARSER: gc_freeParser((ObjParser*)object); break;
+        default: break; // todo - log
     }
     heap_free(object);
 }
