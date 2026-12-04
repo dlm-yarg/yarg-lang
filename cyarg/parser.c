@@ -356,7 +356,7 @@ static ObjExpr* dot(ObjParser* parser, bool canAssign) {
         popWorkingNode(parser);
     } else if (match(parser, TOKEN_LEFT_PAREN)) {
         expr->call = newExprCall();
-        vm_object_owned(&expr->expr.obj);
+        vm_object_owned(&expr->call->expr.obj);
         expressionList(parser, &expr->call->arguments);
     }
     WN_EXIT(1);

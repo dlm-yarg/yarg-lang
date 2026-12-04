@@ -342,6 +342,7 @@ Value allocValueArray(size_t length) {
     const ObjConcreteYargType* arrayType = newYargArrayTypeFromType(NULL, length);
 
     Value result = defaultArrayValue(arrayType);
+
     TR_EXIT(2); // type and obj
     return result;
 }
@@ -377,7 +378,7 @@ Value duplicateAsValueArray(DynamicObjArray* array) {
         assert(is_promotable_to_val(obj));
         setArrayElement(result, cursor, as_val(array->objects[cursor]));
     }
-    TR_EXIT(1);
+    TR_EXIT(2);
     return result;
 }
 

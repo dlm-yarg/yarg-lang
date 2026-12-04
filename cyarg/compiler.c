@@ -1288,7 +1288,7 @@ Value compile(ObjRoutine* routine) {
         setStructField(result, 1, FUNCTION_VAL(function));
     }
 
-    popNBehindTop(routine, 5); // function, errors, parser, ast, scanner
+    popNBehindTop(routine, 2); // function, errors
 
     TR_EXIT(0);
     RS_EXIT(1);
