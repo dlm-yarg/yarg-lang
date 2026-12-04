@@ -192,13 +192,11 @@ void gc_objects(size_t newSize) {
     }
 #endif
     size_t after = heap_bytes_allocated();
+    (void)before;(void)after;
 }
 
 extern void *fff;
 void markObject(Obj* object) {
-    if (fff != 0 && object == fff) {
-        fff=fff;
-    }
     assert(((uintptr_t) object & 7) == 0);
     if (object == NULL) return;
     if (object->isMarked) return;

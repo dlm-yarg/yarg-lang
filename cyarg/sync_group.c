@@ -15,6 +15,8 @@
 #include "routine.h"
 #include "packed_containers.h"
 
+#include <unistd.h>
+
 typedef struct ObjSyncGroup {
     Obj obj;
     vm_mutex group_lock;
@@ -70,7 +72,6 @@ Value receiveSyncGroup(ObjSyncGroup* group) {
 
     bool wait_complete = false;
     while (!wait_complete && num_channels > 0) {
-        wait_complete = false;
         vm_mutex_enter_blocking(&group->group_lock);
         for (size_t i = 0; i < num_channels; i++) {
             Value channelVal = arrayElement(group->channel_array_val, i);
@@ -81,8 +82,8 @@ Value receiveSyncGroup(ObjSyncGroup* group) {
                 if (!IS_NIL(data)) {
                     data = collectFromChannel(AS_CHANNEL(channelVal));
                 }
+                vm_value_owned(&channelVal);
             }
-            vm_value_owned(&channelVal);
             wait_complete |= !IS_NIL(data);
             setArrayElement(group->result_array_val, i, data);
         }

@@ -673,16 +673,8 @@ void popFrame(ObjRoutine* routine, CallFrame* frame) {
 
 Value peek(ObjRoutine* routine, int distance) {
     RS_ENTRY;
-    TR_ENTRY;
     ValueCell* cell = peekCell(routine, distance);
-    TR_EXIT(0);
     RS_EXIT(0);
-    if (IS_CLOSURE(cell->value) && AS_CLOSURE(cell->value)->function->fName != 0 && strcmp(AS_CLOSURE(cell->value)->function->fName->chars, "getRawHostArgument")==0) {
-        routine=routine;
-    }
-    if (IS_FUNCTION(cell->value) && AS_FUNCTION(cell->value)->fName != 0 && strcmp(AS_FUNCTION(cell->value)->fName->chars, "getRawHostArgument")==0) {
-        routine=routine;
-    }
 
     return cell->value;
 }

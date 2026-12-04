@@ -131,7 +131,7 @@ ObjConcreteYargType* newYargPointerType(const ObjConcreteYargType* targetType) {
     p->core.yt = TypePointer;
 
     p->target_type = targetType;
-    return (ObjConcreteYargType*)p;
+    return &p->core;
 }
 
 void appendFieldType(ObjConcreteYargTypeStruct* st, ObjConcreteYargType* type, ObjString* name) {

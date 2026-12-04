@@ -13,6 +13,7 @@
 #include <stdio.h>
 #ifdef CYARG_PTHREADS_SYNC
 #include <semaphore.h>
+#include <errno.h>
 #include <fcntl.h>   // for O_CREAT
 #include <sys/stat.h> // for S_IRUSR and S_IWUSR
 #endif
@@ -50,13 +51,16 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
     vm_mutex_init(&channel->lock);
     channel->lock_access = &channel->lock;
 #ifdef CYARG_PTHREADS_SYNC
-    channel->access = sem_open("/semaphore", O_CREAT, S_IRUSR | S_IWUSR, 0);
+    char name[24];
+    snprintf(name, 24, "/yarg%p", channel);
+    channel->access = sem_open(name, O_CREAT, S_IRUSR | S_IWUSR, 0);
     if (channel->access == SEM_FAILED) {
         runtimeError(routine, "Semaphore open failed.");
         TR_EXIT(0);
         RS_EXIT(0);
         return NULL;
     }
+    assert(sem_trywait(channel->access) == -1 && errno == EAGAIN);
 #endif
     TR_EXIT(0);
     RS_EXIT(1);
@@ -66,7 +70,7 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
 void gc_freeChannelObject(ObjChannelContainer* channel) {
     vm_mutex_deinit(&channel->lock);
 #ifdef CYARG_PTHREADS_SYNC    
-    sem_close(channel->access);
+    assert(sem_close(channel->access) == 0);
 #endif
 
     gc_free(channel->buffer);
@@ -135,7 +139,7 @@ void sendChannel(ObjChannelContainer* channel, Value data) {
     channelMutexLeave(channel);
 
 #ifdef CYARG_PTHREADS_SYNC
-    sem_post(channel->access);
+    assert(sem_post(channel->access) == 0);
 #endif
 }
 
@@ -145,6 +149,7 @@ Value collectFromChannel(ObjChannelContainer* channel) {
     channelMutexEnter(channel);
     size_t cursor = readCursor(channel);
     result = channel->buffer[cursor];
+    assert(channel->occupied > 0);
     channel->occupied--;
     channel->overflow = false;
     channelMutexLeave(channel);
@@ -160,7 +165,7 @@ Value receiveChannel(ObjChannelContainer* channel) {
         tight_loop_contents();
     }
 #elif defined(CYARG_PTHREADS_SYNC)
-    sem_wait(channel->access);
+    assert(sem_wait(channel->access) == 0);
 #else
 #error "No channel synchronization implementation for this build."
 #endif
@@ -183,7 +188,7 @@ bool shareChannel(ObjChannelContainer* channel, Value data) {
 
 #ifdef CYARG_PTHREADS_SYNC
     if (!result) {
-        sem_post(channel->access);
+        assert(sem_post(channel->access) == 0);
     }
 #endif
 

@@ -17,7 +17,7 @@ void vm_mutex_init(vm_mutex* cs) {
 #elif defined(CYARG_PTHREADS_SYNC)
     pthread_mutexattr_t attr;
     assert(pthread_mutexattr_init(&attr) == 0);
-    assert(pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_NORMAL) == 0);
+    assert(pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_ERRORCHECK) == 0);
     assert(pthread_mutex_init(cs, &attr) == 0);
     assert(pthread_mutexattr_destroy(&attr) == 0);
 #else

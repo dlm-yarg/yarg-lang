@@ -428,20 +428,24 @@ Value containerElementPointer(ObjPackedContainer* container, const ObjConcreteYa
     const ObjConcreteYargType* ptrType = newYargPointerType(element_type);
 
     Value result = createPackedContainerFor(container, element_offset, ptrType);
-    vm_object_owned(&ptrType->obj);
     return result;
 }
 
 Value arrayElementPointer(Value array, size_t index) {
     const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*) array.type;
     size_t element_offset = arrayElementOffset(arrayType, index);
-    return containerElementPointer(AS_PACKEDCONTAINER(array), arrayType->element_type, element_offset);
+    Value container = containerElementPointer(AS_PACKEDCONTAINER(array), arrayType->element_type, element_offset);
+    AS_PACKEDCONTAINER(container)->destination = array;
+    return container;
 }
 
 Value structFieldPointer(Value structVal, size_t fieldIndex) {
     const ObjConcreteYargTypeStruct* structType = (const ObjConcreteYargTypeStruct*) structVal.type;
     size_t field_offset = structFieldOffset(structType, fieldIndex);
-    return containerElementPointer(AS_PACKEDCONTAINER(structVal), structType->field_types[fieldIndex], field_offset);
+    Value container = containerElementPointer(AS_PACKEDCONTAINER(structVal), structType->field_types[fieldIndex], field_offset);
+    AS_PACKEDCONTAINER(container)->destination = structVal;
+    return container;
+
 }
 
 Value pointerDestination(Value pointer) {

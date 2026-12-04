@@ -118,12 +118,16 @@ bool irq_remove_handlerNative(ObjRoutine* routine, int argCount) {
 bool clockNative(ObjRoutine* routine, int argCount) {
     RS_ENTRY;
     TR_ENTRY;
-    if (argCount != 0) {
-        runtimeError(routine, "Expected 0 arguments but got %d.", argCount);
+    if (argCount != 0 && argCount != 1) {
+        runtimeError(routine, "Expected 0 or 1 arguments but got %d.", argCount);
         return false;
     }
 
-    push(routine, SIZE_T_UI_VAL(clock() / CLOCKS_PER_SEC));
+    if (argCount == 0) {
+        push(routine, SIZE_T_UI_VAL(clock() / CLOCKS_PER_SEC));
+    } else {
+        push(routine, SIZE_T_UI_VAL(clock() / (CLOCKS_PER_SEC / 1000)));
+    }
     TR_EXIT(0);
     RS_EXIT(1);
     return true;

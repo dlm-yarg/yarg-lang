@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdlib.h>
 
 enum TsExpectedType
 {
@@ -101,6 +102,7 @@ static void sWrite(size_t address, size_t value);
 static void addInterruptHandler(uint32_t intId, void (*address)(void));
 static void removeInterruptHandler(uint32_t intId, void (*address)(void));
 static void tslog(char const *, ...);
+static int triggerPendingInterrupts(void);
 
 struct { char *name; int number_; } lut[] =
 {
@@ -309,9 +311,9 @@ void *simulateInterrupt(void *indexAsP) // thread entry
 
         if (theIsr != 0)
         {
+            usleep(10000l * (rand() % 11));
             TR_ENTRY;
             (*theIsr)();
-            usleep(500);
             TR_EXIT(0);
         }
         else
@@ -581,63 +583,24 @@ void tslog(char const *s, ...)
 }
 
 // test code interface
-TsLog *testIntrinsicsSync(void)
+int triggerPendingInterrupts()
 {
-    TR_ENTRY;
-    printf("Waiting for interrupts to be simulated - ");
     TestSystem *ts = self();
 
-    // trigger interrupts
-    int numberInTranche = 0;
+    int numberHandlersReadyToGo = 0;
+    bool done = false;
     while (1)
     {
-        int numberToSchedule;
-        {
-            assert(pthread_mutex_lock(&ts->scheduled_.mutex_) == 0);
-            numberToSchedule = ts->scheduled_.n_;
-            assert(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
-        }
-        if (numberToSchedule == 0) break;
-
         uint32_t id;
         {
             assert(pthread_mutex_lock(&ts->scheduled_.mutex_) == 0);
-            id = ts->scheduled_.i_[0];
-            assert(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
-        }
-
-        bool triggerThisTranche = false;
-        bool found = false;
-        {
-            assert(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
-            for (int i = 0; i < ts->handlers_.n_ && !triggerThisTranche; i++)
+            done = ts->scheduled_.n_ == 0;
+            if (done)
             {
-                if (ts->handlers_.i_[i].id_ == id)
-                {
-                    if (ts->handlers_.i_[i].state_ == Waiting)
-                    {
-                        ts->handlers_.i_[i].state_ = Go;
-                        found = true;
-                        if (numberToSchedule == 1)
-                        {
-                            triggerThisTranche = true;
-                        }
-                        break;
-                    }
-                    else
-                    {
-                        triggerThisTranche = true; // if it is already triggered the
-                    }
-                    break;
-                }
+                assert(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
+                break;
             }
-            assert(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
-        }
-
-        if (found) // remove from scheduled
-        {
-            numberInTranche++;
-            assert(pthread_mutex_lock(&ts->scheduled_.mutex_) == 0);
+            id = ts->scheduled_.i_[0];
             for (int i = 1; i < ts->scheduled_.n_; i++)
             {
                 ts->scheduled_.i_[i - 1] = ts->scheduled_.i_[i];
@@ -645,15 +608,48 @@ TsLog *testIntrinsicsSync(void)
             ts->scheduled_.n_--;
             assert(pthread_mutex_unlock(&ts->scheduled_.mutex_) == 0);
         }
-        if (triggerThisTranche)
         {
+            assert(pthread_mutex_lock(&ts->handlers_.itemsMutex_) == 0);
+            for (int i = 0; i < ts->handlers_.n_; i++)
+            {
+                if (ts->handlers_.i_[i].id_ == id)
+                {
+                    if (ts->handlers_.i_[i].state_ == Waiting)
+                    {
+                        ts->handlers_.i_[i].state_ = Go;
+                        numberHandlersReadyToGo++;
+                    }
+                }
+            }
+            assert(pthread_mutex_unlock(&ts->handlers_.itemsMutex_) == 0);
+        }
+    }
+
+    if (numberHandlersReadyToGo > 0)
+    {
+        {
+            assert(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
+            assert(ts->handlers_.numWaiting_ <= ts->handlers_.n_);
+            assert(numberHandlersReadyToGo <= ts->handlers_.numWaiting_);
+            ts->handlers_.numWaiting_ -= numberHandlersReadyToGo;
+            assert(pthread_cond_broadcast(&ts->handlers_.triggerInterrupts_) == 0);
+            assert(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
+        }
+    }
+    return numberHandlersReadyToGo;
+}
+
+TsLog *testIntrinsicsSync(void)
+{
+    TR_ENTRY;
+    TestSystem *ts = self();
+
+    printf("Waiting for interrupts to be simulated - ");
+    // trigger interrupts and wait until all are handled
+    int numberOfHandlersTriggered = triggerPendingInterrupts();
+    while (numberOfHandlersTriggered) {
             {
                 assert(pthread_mutex_lock(ts->handlers_.triggerOrDoneMutex_) == 0);
-                assert(ts->handlers_.numWaiting_ == ts->handlers_.n_);
-                ts->handlers_.numWaiting_ -= numberInTranche;
-                numberInTranche = 0;
-                assert(pthread_cond_broadcast(&ts->handlers_.triggerInterrupts_) == 0);
-
                 int e = 0;
                 assert(ts->handlers_.numWaiting_ <= ts->handlers_.n_);
                 while (ts->handlers_.numWaiting_ != ts->handlers_.n_)
@@ -663,7 +659,7 @@ TsLog *testIntrinsicsSync(void)
                 assert(e == 0);
                 assert(pthread_mutex_unlock(ts->handlers_.triggerOrDoneMutex_) == 0);
             }
-        }
+        numberOfHandlersTriggered = triggerPendingInterrupts();
     }
 
     printf("done\n");
@@ -800,6 +796,11 @@ bool testIntrinsicsTriggerInterruptNamed(char const *s)
         return false;
     }
     return true;
+}
+
+void testIntrinsicsRunWaiting()
+{
+    (void) triggerPendingInterrupts();
 }
 
 void extend(void *collection, size_t itemSize)
