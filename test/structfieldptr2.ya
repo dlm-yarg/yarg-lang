@@ -1,0 +1,61 @@
+import("timer");
+
+var chan1 = make_channel();
+var p1 = uint32(0);
+fun handler1() {
+    share(chan1, p1);
+    p1 = 1 + p1;
+    poke timer.intr, uint32(REG_ALIAS_SET_BITS), 1; // 1 << 0
+    poke timer.alarm[0], uint32(99);
+}
+var handler_routine1 = make_routine(handler1);
+var handler_address1 = pin(handler_routine1);
+irq_add_shared_handler(0, handler_address1, 0);
+
+var chan2 = make_channel();
+var p2 = uint32(0);
+fun handler2() {
+    share(chan2, p2);
+    p2 = 1 + p2;
+    poke timer.intr, uint32(REG_ALIAS_SET_BITS), 2; // 1 << 1
+    poke timer.alarm[1], uint32(99);
+}
+var handler_routine2 = make_routine(handler2);
+var handler_address2 = pin(handler_routine2);
+irq_add_shared_handler(1, handler_address2, 1);
+
+var channels = [chan1, chan2];
+var group = make_sync_group(channels);
+irq_set_enabled(timer_irq[0], true);
+test_interrupt("TIMER_IRQ_0", true);
+// print test_sync();
+
+uint32 x = 0;
+while (x < 20) {
+    var array = [nil, nil];
+    var waitTime = 0;
+    while (array == [nil, nil]) {
+        array = cpeak(group);
+        waitTime = 1 + waitTime;
+    }
+
+    array = receive(group);
+    print string(waitTime) + " " + string(array);
+
+    if (array[0] == nil) {
+    test_interrupt("TIMER_IRQ_0", 2);
+    } else {
+        x = array[0];
+    }
+    if (array[1] == nil) {
+    test_interrupt("TIMER_IRQ_1", 1);
+    } else {
+        x = array[1];
+    }
+
+    irq_set_enabled(timer_irq[0], true);
+    irq_set_enabled(timer_irq[0], false);
+    irq_set_enabled(timer_irq[1], true);
+    irq_set_enabled(timer_irq[1], false);
+}
+print test_sync();
