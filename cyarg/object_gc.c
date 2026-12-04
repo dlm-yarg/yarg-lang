@@ -27,8 +27,9 @@ typedef struct objects {
     vm_mutex* mutex;
 
     size_t nextGC;
-    Obj* ownedObjects;
-    Obj* unownedObjects; // this is not strictly needed, but is an aid to debugging - find objects that remain unowned too long
+    Obj* objects;
+
+    int numUnowned;
 
     int grayCount;
     int grayCapacity;
@@ -46,14 +47,7 @@ void vm_objects_init(vm_mutex* mutex) {
 static void collectGarbage();
 
 void vm_objects_free() {
-    Obj* object = vm_objects.ownedObjects;
-    while (object != NULL) {
-        Obj* next = object->next;
-        freeObject(object);
-        object = next;
-    }
-
-    object = vm_objects.unownedObjects;
+    Obj* object = vm_objects.objects;
     while (object != NULL) {
         Obj* next = object->next;
         freeObject(object);
@@ -67,8 +61,10 @@ void vm_objects_free() {
 void gc_register_object(Obj* object) {
     vm_mutex_enter_blocking(vm_objects.mutex);
 
-    object->next = vm_objects.ownedObjects;
-    vm_objects.ownedObjects = object;
+    object->next = vm_objects.objects;
+    vm_objects.objects = object;
+
+    object->isOwned = true;
 
     vm_mutex_exit(vm_objects.mutex);
 }
@@ -76,104 +72,36 @@ void gc_register_object(Obj* object) {
 void gc_register_unowned_object(Obj *object) {
     vm_mutex_enter_blocking(vm_objects.mutex);
 
-    object->next = vm_objects.unownedObjects;
-    vm_objects.unownedObjects = object;
+    object->next = vm_objects.objects;
+    vm_objects.objects = object;
+    vm_objects.numUnowned++;
 
     vm_mutex_exit(vm_objects.mutex);
 }
 
 void gc_own_object(Obj const *object) {
-    if (object == 0) return;
+    if (object == 0 || object->isOwned) return;
 
     vm_mutex_enter_blocking(vm_objects.mutex);
 
-    // todo - the search can be moved to before the lock of vm_objects.mutex
-    // just find the preceeding obj outside the lock and check both are still linked inside, then repeat if not
-
-    Obj *p = 0;
-    Obj *i = vm_objects.unownedObjects;
-    while (i != 0) {
-        if (i == object) {
-            if (p == 0) {
-                // found at the head
-                vm_objects.unownedObjects = i->next;
-            } else {
-                // found down the list
-                p->next = i->next;
-            }
-            break;
-        }
-        p = i;
-        i = i->next;
-    }
-
-    if (i != 0) {
-        i->next = vm_objects.ownedObjects;
-        vm_objects.ownedObjects = i;
-    }
+    vm_objects.numUnowned--;
+    ((Obj *)object)->isOwned = true;
 
     vm_mutex_exit(vm_objects.mutex);
-
-#if DEBUG_GC_ALLOC
-    static int zCount = 0;
-    if (i == 0) {
-        // not found - this is probably not a bug. This is a place to watchpoint in case this is a duplicate call.
-            // 1) Another context may have given ownership just before this one. Not a bug.
-            // 2) The obj is already owned e.g. interred strings or member of packed collection. Not really a bug because determining if it is a new alloc is often difficult.
-            // 3) The allocer is calling gc_own_object() twice. This is a bug.
-        vm_mutex_enter_blocking(vm_objects.mutex);
-        zCount++;
-        vm_mutex_exit(vm_objects.mutex);
-    }
-#endif // DEBUG_GC_ALLOC
 }
 
 void gc_disown_object(Obj const* object) {
-    if (object == 0) return;
+    if (object == 0 || !object->isOwned) return;
 
-    Obj *p = 0;
-    Obj *i = vm_objects.ownedObjects;
-    while (i != 0) {
-        if (i == object) {
-            if (p == 0) {
-                // found at the head
-                vm_objects.ownedObjects = i->next;
-            } else {
-                // found down the list
-                p->next = i->next;
-            }
-            break;
-        }
-        p = i;
-        i = i->next;
-    }
-
-    if (i != 0) {
-        i->next = vm_objects.unownedObjects;
-        vm_objects.unownedObjects = i;
-    }
-
-
-#if DEBUG_GC_ALLOC
-    static int yCount = 0;
-    if (i == 0) {
-        // not found - this is probably not a bug. This is a place to watchpoint in case this is a duplicate call.
-        // 1) Another context may have given ownership just before this one. Not a bug.
-        // 2) The obj is already owned e.g. interred strings or member of packed collection. Not really a bug because determining if it is a new alloc is often difficult.
-        // 3) The allocer is calling gc_own_object() twice. This is a bug.
-        yCount++;
-    }
-#endif // DEBUG_GC_ALLOC
+    vm_objects.numUnowned++;
+    ((Obj *)object)->isOwned = false;
 }
 
 size_t gcUnownedCount(void) {
     size_t c = 0;
     vm_mutex_enter_blocking(vm_objects.mutex);
-    Obj *o = vm_objects.unownedObjects;
-    while (o != 0) {
-        c++;
-        o = o->next;
-    }
+    assert(vm_objects.numUnowned >= 0);
+    c = (size_t)vm_objects.numUnowned;
     vm_mutex_exit(vm_objects.mutex);
     return c;
 }
@@ -236,9 +164,9 @@ void gc_free(void* ptr) {
 static void markRoots() {
     // ensure partially constructed objects are not deleted
     // todo - log anything after N (e.g. 8) in the list as the allocator may not have passed ownership to GC
-    Obj *i = vm_objects.unownedObjects;
+    Obj *i = vm_objects.objects;
     while (i != 0) {
-        markObject(i);
+        if (!i->isOwned) markObject(i);
         i = i->next;
     }
 
@@ -256,7 +184,7 @@ static void traceReferences() {
 
 static void sweep() {
     Obj* previous = NULL;
-    Obj* object = vm_objects.ownedObjects;
+    Obj* object = vm_objects.objects;
     while (object != NULL) {
         if (object->isMarked) {
             object->isMarked = false;
@@ -268,17 +196,11 @@ static void sweep() {
             if (previous != NULL) {
                 previous->next = object;
             } else {
-                vm_objects.ownedObjects = object;
+                vm_objects.objects = object;
             }
 
             freeObject(unreached);
         }
-    }
-
-    object = vm_objects.unownedObjects;
-    while (object != NULL) {
-        object->isMarked = false;
-        object = object->next;
     }
 }
 
@@ -315,8 +237,8 @@ static void collectGarbage() {
 
 void printObjects() { // todo - not much use as fprintObj() needs vm_objects.mutex
     vm_mutex_enter_blocking(vm_objects.mutex);
-    PRINTERR("=== Owned Objects ===\n");
-    Obj* object = vm_objects.ownedObjects;
+    PRINTERR("=== Objects ===\n");
+    Obj* object = vm_objects.objects;
     size_t count = 0;
     while (object != NULL) {
         PRINTERR("%p ", object);
@@ -325,15 +247,5 @@ void printObjects() { // todo - not much use as fprintObj() needs vm_objects.mut
         object = object->next;
         count++;
     }
-    PRINTERR("=== Unowned Objects ===\n");
-    object = vm_objects.unownedObjects;
-    size_t unowned_count = 0;
-    while (object != NULL) {
-        PRINTERR("%p ", object);
-        fprintObj(stderr, object);
-        PRINTERR("\n");
-        object = object->next;
-        unowned_count++;
-    }
-    PRINTERR("=== End Objects (%zu + %zu == %zu) ===\n", count, unowned_count, count+ unowned_count);
+    PRINTERR("=== End Objects (%zu, %d) ===\n", count, vm_objects.numUnowned);
 }

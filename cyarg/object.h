@@ -128,6 +128,7 @@ typedef struct Obj Obj;
 typedef struct Obj {
     ObjType type;
     bool isMarked;
+    bool isOwned;
     Obj* next;
 } Obj;
 

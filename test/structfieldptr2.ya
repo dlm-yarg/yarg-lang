@@ -47,7 +47,7 @@ while (x < 2000) {
     }
 
     waitTime = clock(1);
-    test_interrupt("TIMER_IRQ_0", true); // give it a kick as group seems to be broken
+    test_interrupt("TIMER_IRQ_0", true); // give it a kick as group seems to be broken, also falls over after a few iterations
     test_interrupt("TIMER_IRQ_1", true);
 }
 print test_sync();
