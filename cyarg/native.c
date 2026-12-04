@@ -293,10 +293,10 @@ bool host_argnNative(ObjRoutine* routine, int argCount) {
         return false;
     }
 
+    TR_EXIT(0); // don’t care if copyString() returns an owned or unowned Obj
     ObjString *s = copyString(vmHost.argv[index], (int) strlen(vmHost.argv[index]));
     push(routine, STRING_VAL(s));
     vm_object_owned(&s->obj);
-    TR_EXIT(0);
     RS_EXIT(1);
     return true;
 }

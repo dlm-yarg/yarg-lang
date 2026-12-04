@@ -17,6 +17,7 @@ inline static void tr_debug_print(char const *f, int l, int e, size_t i, size_t 
 #else
 #define TR_ENTRY
 #define TR_EXIT(EX) do;while(0)
+#define TR_EXITR(EXL, EXH) do;while(0)
 #endif
 
 typedef struct Obj Obj;

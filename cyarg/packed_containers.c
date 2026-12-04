@@ -105,7 +105,7 @@ ObjPackedStorage* newPackedStorage(const ObjConcreteYargType* type) {
             storage->values[storage->value_elements++] = valueAddr;
             Value elementType = elements[i].type ? YARGTYPE_VAL(elements[i].type) : NIL_VAL;
             *valueAddr = defaultValue(elementType);
-            vm_object_owned(valueAddr->as.obj);
+            vm_value_owned(valueAddr);
             TR_EXIT(1);
         }
     }
