@@ -229,7 +229,7 @@ bool loadBuiltin(ObjRoutine* routine, int argCount) {
     if (!IS_NIL(functionVal)) {
         ObjClosure* closure = newClosure(AS_FUNCTION(functionVal));
         setStructField(loadResult, 1, CLOSURE_VAL(closure));
-        vm_value_owned(&loadResult);
+        vm_value_owned(&loadResult); // already owned?
         vm_object_owned(&closure->obj);
     }
 
