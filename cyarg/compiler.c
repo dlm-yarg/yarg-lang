@@ -1377,48 +1377,36 @@ Value compile(ObjRoutine* routine) {
     RS_ENTRY;
     TR_ENTRY;
     Value source = peek(routine, 0);
-printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
     ObjScanner* scanner = newScanner(AS_STRING(source));
     push(routine, IMPL_OBJ_VAL((Obj*)scanner));
     vm_object_owned((Obj *)scanner);
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     ObjAst* ast = newObjAst();
     push(routine, IMPL_OBJ_VAL((Obj*)ast));
     vm_object_owned(&ast->obj);
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     ObjParser* parser = newParser(routine, ast, scanner);
     push(routine, IMPL_OBJ_VAL((Obj*)parser));
     vm_object_owned((Obj *)parser);
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     Compiler compiler;
     initCompiler(&compiler, TYPE_SCRIPT, NULL, routine);
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     Value parseErrors = parse(routine);
     if (IS_NIL(parseErrors)) {
-        printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
         generate(ast->statements);
-        printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
     }
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     Value errors = duplicateAsValueArray(&compiler.errors);
     push(routine, errors);
     vm_value_owned(&errors);
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
-
 
     ObjFunction* function = endCompiler();
     push(routine, FUNCTION_VAL(function));
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     Value result = allocValueStructPair("errors", "result");
     push(routine, result);
     vm_value_owned(&result);
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     if (!IS_NIL(parseErrors)) {
         setStructField(result, 0, parseErrors);
@@ -1430,10 +1418,8 @@ printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
         setStructField(result, 0, NIL_VAL);
         setStructField(result, 1, FUNCTION_VAL(function));
     }
-    printf("YC %d %zu\n", __LINE__, routineStackSize(routine));
 
     popNBehindTop(routine, 5); // function, errors, parser, ast, scanner
-//    popNBehindTop(routine, 3); // function, errors, parser
 
     TR_EXIT(0);
     RS_EXIT(1);
