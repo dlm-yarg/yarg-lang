@@ -2,6 +2,7 @@ import("machine");
 import("gpio");
 import("timer");
 
+
 var reps = 2;
 
 fun print_core() {
@@ -22,7 +23,9 @@ fun flash(n) {
         while (tick < n * 2) {
             state = !state;
             gpio_put(led_pin, state);
+print 22;
             sleep_ms(500);
+print 33;
             tick = tick + 1;
         }
 
@@ -32,7 +35,33 @@ fun flash(n) {
     var core = make_routine(core1);
     start(core, pico_led);
     print_core();
+for (var ii = 0; ii < 3000; ii = 1 + ii)
+    ii = 1 + ii;
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2,true);
+test_interrupt(2);
+test_sync();
     print receive(core).result;
 }
 
 flash(reps);
+

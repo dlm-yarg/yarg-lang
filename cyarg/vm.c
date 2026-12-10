@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <stdatomic.h>
 #ifdef CYARG_PICO_SDK_TARGET
 #include <pico/multicore.h>
 #endif
@@ -97,14 +98,15 @@ void vmCore1Entry(void) {
 
     ObjRoutine* core = vm.core1;
     runAndRenter(core);
+    // todo - wait for receiveFromRoutine()
     vm.core1 = NULL;
 }
 
 void runOnCore1(ObjRoutine* routine) {
-#ifdef CYARG_PICO_SDK_TARGET
     vm.core1 = routine;
 
     vm.core1->state = EXEC_RUNNING;
+#ifdef CYARG_PICO_SDK_TARGET
     multicore_reset_core1();
     multicore_launch_core1(vmCore1Entry);
 
@@ -116,6 +118,7 @@ void runOnCore1(ObjRoutine* routine) {
     }
     multicore_fifo_push_blocking(FLAG_VALUE);
 #else
+    tsAddCore(vmCore1Entry);
 #endif
 }
 
@@ -215,6 +218,9 @@ void initVMRuntime(void) {
 }
 
 void freeVM(void) {
+#ifdef CYARG_FEATURE_TEST_SYSTEM
+    ts_end_session();
+#endif
     keyValueStoreFree(&vm.globals);
 #if defined CYARG_ORDERED_STRING_TREE
     stringStoreInit(&vm.stringStore); // nothing allocated in the string store
@@ -228,9 +234,6 @@ void freeVM(void) {
     vm.thisString = NULL;
     vm.superString = NULL;
     vm.libraryPath = NULL;
-#ifdef CYARG_FEATURE_TEST_SYSTEM
-    ts_end_session();
-#endif
     vm_objects_free();
 }
 
@@ -241,20 +244,20 @@ void vmRemoveUnmarkedRoots() {
 void markVMRoots(void) {
 
     // Don't use markObject, as these are not on the heap.
-    markRoutine(&vm.core0);
-    markFunction(&vm.bootFunction);
-    
-    markObject((Obj*)vm.core1);
+    markObject(&vm.core0.obj);
+    markObject(&vm.bootFunction.obj);
+
+    if (vm.core1 != 0) markObject(&vm.core1->obj);
 
     for (int i = 0; i < MAX_PINNED_ROUTINES; i++) {
-        markObject((Obj*)vm.pinnedRoutines[i]);
+        markObject(&vm.pinnedRoutines[i]->obj);
     }
 
     // todo - replace with xip strings - they need not be GCd but still need to be in the string store
-    markObject((Obj*)vm.initString);
-    markObject((Obj*)vm.thisString);
-    markObject((Obj*)vm.superString);
-    markObject((Obj*)vm.libraryPath);
+    markObject(&vm.initString->obj);
+    markObject(&vm.thisString->obj);
+    markObject(&vm.superString->obj);
+    markObject(&vm.libraryPath->obj);
     keyValueStoreMark(&vm.globals);
 }
 
@@ -824,7 +827,7 @@ InterpretResult run(ObjRoutine* routine) {
         traceExecutionIfEnabled(routine);
 
         uint8_t instruction = READ_BYTE();
-        static int ssi = 0;
+        static _Atomic int ssi = 0;
         ssi++;
         switch (instruction) {
             case OP_CONSTANT: {

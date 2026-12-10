@@ -97,18 +97,23 @@ ObjPackedStorage* newPackedStorage(const ObjConcreteYargType* type) {
     size_t value_elements = yt_packable_value_element_count(type);
     assert(value_elements <= packed_elements);
 
-    storage->values = ALLOCATE(Value*, value_elements);
-    for (size_t i = 0; i < packed_elements; i++) {        
+    Value **storageValues = ALLOCATE(Value *, value_elements);
+    size_t storageValueElements = 0;
+    for (size_t i = 0; i < packed_elements; i++) {
         if (yt_packs_asValue(elements[i].type)) {
             Value* valueAddr = (Value*)((uintptr_t)&storage->storage[0] + elements[i].offset);
-            assert(storage->value_elements < value_elements);
-            storage->values[storage->value_elements++] = valueAddr;
+            assert(storageValueElements < value_elements);
+            storageValues[storageValueElements++] = valueAddr;
             Value elementType = elements[i].type ? YARGTYPE_VAL(elements[i].type) : NIL_VAL;
             *valueAddr = defaultValue(elementType);
             vm_value_owned(valueAddr);
             TR_EXIT(1);
         }
     }
+    gc_lock();
+    storage->value_elements = storageValueElements;
+    storage->values = storageValues;
+    gc_unlock();
 
     vm_free(elements);
     TR_EXIT(1);
@@ -464,7 +469,7 @@ Value structField(Value structVal, size_t fieldIndex) {
 
 static bool setPlacedContainerElement(const ObjPackedContainer* container, const ObjConcreteYargType* element_type, size_t element_offset, Value value) {
 
-    void* elementAddr = (void*) ((uintptr_t) container->loc + element_offset);
+    void* elementAddr = (char *)container->loc + element_offset;
 
     if (is_placeable_type(element_type)) {
         PlacedValueCellTarget pvct = {

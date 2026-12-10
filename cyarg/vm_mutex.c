@@ -7,6 +7,7 @@
 #elif defined(CYARG_PTHREADS_SYNC)
 #include <pthread.h>
 #include <assert.h>
+#include <errno.h>
 #else
 #error "No platform mutex implementation defined."
 #endif

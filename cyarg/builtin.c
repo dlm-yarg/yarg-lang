@@ -542,7 +542,7 @@ static bool peekBuiltin(ObjRoutine* routine, int argCount) {
     push(routine, UI32_VAL(res));
 #elif defined(CYARG_OS_HOSTED)
 #ifdef CYARG_FEATURE_TEST_SYSTEM
-    push(routine, SIZE_T_UI_VAL(tsRead(nominal_address)));
+    push(routine, UI32_VAL(tsRead(nominal_address)));
 #else
          push(routine, SIZE_T_UI_VAL(0));
 #endif

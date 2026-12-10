@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <unistd.h>
 
 #include "common.h"
 
@@ -169,18 +170,15 @@ bool pinRoutine(ObjRoutine* routine, uintptr_t* address) {
 }
 
 bool bindEntryFn(ObjRoutine* routine, ObjClosure* closure) {
-    RS_ENTRY;
     TR_ENTRY;
 
     if (closure->function->arity == 0 || closure->function->arity == 1) {
         routine->entryFunction = closure;
         TR_EXIT(0);
-        RS_EXIT(0);
         return true;
     }
     else {
         TR_EXIT(0);
-        RS_EXIT(0);
         return false;
     }
 
@@ -200,7 +198,7 @@ void pushEntryElements(ObjRoutine* routine) {
         push(routine, routine->entryArg);
     }
     TR_EXIT(0);
-    RS_EXIT(1);
+    RS_EXIT(1 + (routine->entryFunction->function->arity == 1));
 }
 
 void enterEntryFunction(ObjRoutine* routine) {
@@ -290,7 +288,9 @@ int op_return(ObjRoutine* routine, CallFrame* frame) {
     TR_ENTRY;
     routine->result = pop(routine);
     closeUpvalues(routine, frame->stackEntryIndex);
+    routineMutexEnter(routine);
     routine->frameCount--;
+    routineMutexLeave(routine);
     popFrame(routine, frame);
     push(routine, routine->result);
     if (routine->frameCount == 0) {
@@ -339,19 +339,29 @@ bool receiveFromRoutine(ObjRoutine* routine, Value* result) {
     }
 #endif    
         
+    routineMutexEnter(routine);
+    while (routine->state == EXEC_RUNNING) {
+        routineMutexLeave(routine);
+        usleep(10000);
+        routineMutexEnter(routine);
+    }
     if (routine->state == EXEC_CLOSED || routine->state == EXEC_SUSPENDED) {
-        Value resultValue = resultPair(NIL_VAL, routine->result);
+        Value exitResult = routine->result;
+        routineMutexLeave(routine);
+        Value resultValue = resultPair(NIL_VAL, exitResult);
         TR_EXIT(1);
         RS_EXIT(0);
         *result = resultValue;
         return true;
     } else if (routine->state == EXEC_ERROR) {
-        Value resultValue = resultPair(routine->error, NIL_VAL);
+        Value error = routine->error;
+        routineMutexLeave(routine);
+        Value resultValue = resultPair(error, NIL_VAL);
         *result = resultValue;
         TR_EXIT(1);
-        RS_EXIT(0);
         return true;
     } else {
+        routineMutexLeave(routine);
         TR_EXIT(0);
         RS_EXIT(0);
         return false;
@@ -479,7 +489,10 @@ int routineArity(ObjRoutine* routine) {
 }
 
 size_t routineStackSize(ObjRoutine* routine) {
-    return routine->stackTopIndex;
+    routineMutexEnter(routine);
+    size_t sti = routine->stackTopIndex;
+    routineMutexLeave(routine);
+    return sti;
 }
 
 bool routineStackOverflow(ObjRoutine* routine) {
@@ -537,12 +550,10 @@ static ValueCell* slot(ObjRoutine* routine, size_t index) {
     return &routine->stackSlices[sliceIndex]->elements[index % SLICE_MAX];
 }
 
-void push(ObjRoutine* routine, Value value) {
-    RS_ENTRY;
+static void pushUnlocked(ObjRoutine* routine, Value value) {
     TR_ENTRY;
     bool addStack = false;
     bool overflow;
-    routineMutexEnter(routine);
     ValueCell* nextSlot = slot(routine, routine->stackTopIndex);
 
     nextSlot->value = value;
@@ -555,7 +566,6 @@ void push(ObjRoutine* routine, Value value) {
     } else {
         overflow = false;
     }
-    routineMutexLeave(routine);
 
     if (overflow) {
         runtimeError(routine, "Fixed Value stack size exceeded.");
@@ -569,18 +579,15 @@ void push(ObjRoutine* routine, Value value) {
         newSlice = ALLOCATE_OBJ(ObjStackSlice, OBJ_STACKSLICE);
 
         bool grow = false;
-        routineMutexEnter(routine);
         DynamicObjArray* array = &routine->additionalSlicesArray;
         grow = array->objectCapacity < array->objectCount + 1;
         newCapacity = GROW_CAPACITY(array->objectCapacity);
-        routineMutexLeave(routine);
 
         if (grow) {
             newObjArray = vm_allocate(newCapacity * sizeof (Obj *));
         }
     }
 
-    routineMutexEnter(routine);
     if (newObjArray != 0) {
         enlargeDynamicObjArray(&routine->additionalSlicesArray, newObjArray, newCapacity);
     }
@@ -589,7 +596,6 @@ void push(ObjRoutine* routine, Value value) {
     } else {
         overflow = false;
     }
-    routineMutexLeave(routine);
 
     if (overflow) {
         runtimeError(routine, "Value stack size exceeded.");
@@ -599,17 +605,24 @@ void push(ObjRoutine* routine, Value value) {
     if (addStack) {
         vm_object_owned(&newSlice->obj);
     }
+}
 
-    TR_EXIT(0);
+void push(ObjRoutine* routine, Value value) {
+    RS_ENTRY;
+    routineMutexEnter(routine);
+    pushUnlocked(routine, value);
+    routineMutexLeave(routine);
     RS_EXIT(1);
 }
 
 void pushTyped(ObjRoutine* routine, Value value, Value type) {
     RS_ENTRY;
     TR_ENTRY;
-    push(routine, value);
+    routineMutexEnter(routine);
+    pushUnlocked(routine, value);
     ValueCell* top = peekCell(routine, 0);
     top->cellType = IS_NIL(type) ? NULL : AS_YARGTYPE(type);
+    routineMutexLeave(routine);
     TR_EXIT(0);
     RS_EXIT(1);
 }
@@ -672,9 +685,7 @@ void popFrame(ObjRoutine* routine, CallFrame* frame) {
 }
 
 Value peek(ObjRoutine* routine, int distance) {
-    RS_ENTRY;
     ValueCell* cell = peekCell(routine, distance);
-    RS_EXIT(0);
 
     return cell->value;
 }
@@ -838,10 +849,10 @@ static void traceValueStack(ObjRoutine* routine) {
             if (slot >= stackSize) break;
             ValueCell* cell = peekCell(routine, (int)(stackSize - 1 - slot));
 
-            char value_description[VALUEFIELD_WIDTH];
+            char value_description[VALUEFIELD_WIDTH];value_description[0]=0;
             snprintValueDescription(value_description, VALUEFIELD_WIDTH, cell->value);
 
-            char type_description[TYPEFIELD_WIDTH];
+            char type_description[TYPEFIELD_WIDTH];type_description[0]=0;
             snprintTypeDescription(type_description, TYPEFIELD_WIDTH, cell->cellType);
 
             printf("[%s|%s]", value_description, type_description);
@@ -851,16 +862,17 @@ static void traceValueStack(ObjRoutine* routine) {
 }
 
 void traceExecutionIfEnabled(ObjRoutine* routine) {
+    char functionName[17];
     RS_ENTRY;
     TR_ENTRY;
 
     if (routine->traceExecution) {
+
         CallFrame* frame = &routine->frames[routine->frameCount - 1];
 //        uint8_t i = frame->closure->function->chunk.code[frame->ip - frame->closure->function->chunk.code];
 
         traceValueStack(routine);
-        char functionName[17];
-        snprintf(functionName, sizeof(functionName), "%s:", frame->closure->function->fName ? frame->closure->function->fName->chars : "script");
+        snprintf(functionName, sizeof functionName, "%s:", frame->closure->function->fName ? frame->closure->function->fName->chars : "script");
         printf("    %-16s", functionName);
         disassembleInstruction(&frame->closure->function->chunk, (int)(frame->ip - frame->closure->function->chunk.code));
     }

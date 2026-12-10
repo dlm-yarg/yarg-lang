@@ -38,13 +38,22 @@ typedef struct objects {
 
 objects vm_objects; 
 
+static void collectGarbage();
+
 void vm_objects_init(vm_mutex* mutex) {
     memset(&vm_objects, 0, sizeof(vm_objects));
     vm_objects.mutex = mutex;
     vm_objects.nextGC = FIRST_GC_AT;
 }
 
-static void collectGarbage();
+void gc_lock() {
+    vm_mutex_enter_blocking(vm_objects.mutex);
+}
+
+void gc_unlock() {
+    vm_mutex_exit(vm_objects.mutex);
+}
+
 
 void vm_objects_free() {
     Obj* object = vm_objects.objects;
@@ -80,21 +89,22 @@ void gc_register_unowned_object(Obj *object) {
 }
 
 void gc_own_object(Obj const *object) {
-    if (object == 0 || object->isOwned) return;
-
     vm_mutex_enter_blocking(vm_objects.mutex);
 
-    vm_objects.numUnowned--;
-    ((Obj *)object)->isOwned = true;
-
+    if (object != 0 && !object->isOwned) {
+        vm_objects.numUnowned--;
+        ((Obj *)object)->isOwned = true;
+    }
     vm_mutex_exit(vm_objects.mutex);
 }
 
 void gc_disown_object(Obj const* object) {
-    if (object == 0 || !object->isOwned) return;
-
-    vm_objects.numUnowned++;
-    ((Obj *)object)->isOwned = false;
+    vm_mutex_enter_blocking(vm_objects.mutex);
+    if (object != 0 && object->isOwned) {
+        vm_objects.numUnowned++;
+        ((Obj *)object)->isOwned = false;
+    }
+    vm_mutex_exit(vm_objects.mutex);
 }
 
 size_t gcUnownedCount(void) {
@@ -128,6 +138,7 @@ void markObject(Obj* object) {
     assert(((uintptr_t) object & 7) == 0);
     if (object == NULL) return;
     if (object->isMarked) return;
+    if (!object->isOwned) return;
 
 #ifdef DEBUG_LOG_GC
     PRINTERR("%p mark ", (void*)object);
@@ -166,7 +177,7 @@ static void markRoots() {
     // todo - log anything after N (e.g. 8) in the list as the allocator may not have passed ownership to GC
     Obj *i = vm_objects.objects;
     while (i != 0) {
-        if (!i->isOwned) markObject(i);
+        if (i->isOwned) markObject(i);
         i = i->next;
     }
 

@@ -25,10 +25,13 @@ typedef struct Obj Obj;
 // GC startup
 void vm_objects_init(vm_mutex* mutex);
 
+void gc_lock();
+void gc_unlock();
+
 void gc_register_object(Obj* object);
 void gc_register_unowned_object(Obj *object);
-void gc_own_object(Obj const* object);
-void gc_disown_object(Obj const* object);
+void gc_own_object(Obj const* object); // tell the GC that it is now resposible for deleting object
+void gc_disown_object(Obj const* object); // tell the GCr that the obj (e.g. interred string) is in use and ineligible for deletion
 
 size_t gcUnownedCount(void);
 

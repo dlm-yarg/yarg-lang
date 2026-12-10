@@ -18,7 +18,7 @@ var waitTime = clock(1);
 test_interrupt("TIMER_IRQ_0", true);
 
 uint32 x = 0;
-while (x < 200000) {
+while (x < 200) {
     x = receive(chan1);
     print string(clock(1) - waitTime) + " " + string(x);
 

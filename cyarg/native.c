@@ -60,11 +60,11 @@ bool irq_add_shared_handlerNative(ObjRoutine* routine, int argCount) {
     uint32_t interrupt_num = (uint32_t) num;
     uintptr_t isrRoutine = AS_ADDRESS(address);
 
-#if defined(CYARG_PICO_SDK_TARGET)
     size_t prio = as_positive_integer(prioVal);
+#if defined(CYARG_PICO_SDK_TARGET)
     irq_add_shared_handler(interrupt_num, (irq_handler_t) isrRoutine, prio);
 #elif defined(CYARG_FEATURE_TEST_SYSTEM)
-    tsAddInterruptHandler(interrupt_num, (void *) isrRoutine);
+    tsAddInterruptHandler(interrupt_num, (void *) isrRoutine, prio);
 #else
     #error "No IRQ handler implementation for this build."
 #endif
@@ -126,7 +126,7 @@ bool clockNative(ObjRoutine* routine, int argCount) {
     if (argCount == 0) {
         push(routine, SIZE_T_UI_VAL(clock() / CLOCKS_PER_SEC));
     } else {
-	size_t mul, div;
+        size_t mul, div;
         if (CLOCKS_PER_SEC >= 1000) {
             mul = 1; div = CLOCKS_PER_SEC / 1000;
         } else {
