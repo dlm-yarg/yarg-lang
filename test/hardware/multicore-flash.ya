@@ -35,7 +35,7 @@ print 33;
     var core = make_routine(core1);
     start(core, pico_led);
     print_core();
-for (var ii = 0; ii < 3000; ii = 1 + ii)
+for (var ii = 0; ii < 6000; ii = 1 + ii)
     ii = 1 + ii;
 test_interrupt(2,true);
 test_interrupt(2,true);

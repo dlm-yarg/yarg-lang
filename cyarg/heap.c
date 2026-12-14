@@ -46,7 +46,8 @@ void heap_init() {
 void* heap_allocate(size_t size) {
 #if defined CYARG_CSTDLIB_HEAP
     cyarg_heap.bytes_allocated += size;
-    heap_item* item = malloc(size + sizeof(heap_item));
+    size_t full = size + sizeof (heap_item);
+    heap_item* item = malloc(full);
     if (item == NULL) {
         return NULL;
     }

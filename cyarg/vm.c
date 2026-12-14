@@ -31,6 +31,7 @@
 #include "yargstructtype.h"
 #include "packed_containers.h"
 #include "keyvaluestore.h"
+#include "test-system/testSystem.h"
 
 VM vm;
 
@@ -138,7 +139,6 @@ static void defineNative(ObjRoutine* context, const char* name, NativeFn functio
 
     keyValueStoreSetValue(&vm.globals, nameString, &NATIVE_VAL(native));
 
-    vm_object_owned(&native->obj);
     vm_object_owned(&nameString->obj);
 }
 
@@ -146,7 +146,6 @@ static void defineGlobal(ObjRoutine* context, const char* name, Value value) {
     ObjString* nameString = copyString(name, (int)strlen(name));
 
     keyValueStoreSetValue(&vm.globals, nameString, &value);
-    vm_object_owned(&nameString->obj);
 }
 
 void initVMMemory(void) {
@@ -183,11 +182,8 @@ void initVMRuntime(void) {
     initFunction(&vm.bootFunction);
 
     vm.initString = copyString("init", 4);
-    vm_object_owned(&vm.initString->obj);
     vm.thisString = copyString("this", 4);
-    vm_object_owned(&vm.thisString->obj);
     vm.superString = copyString("super", 5);
-    vm_object_owned(&vm.superString->obj);
 
     defineNative(&vm.core0, "clock", clockNative);
     defineNative(&vm.core0, "c_clock_get_hz", clock_get_hzNative);
@@ -218,22 +214,27 @@ void initVMRuntime(void) {
 }
 
 void freeVM(void) {
+    gc_free(vm.initString->chars);
+    gc_free(vm.thisString->chars);
+    gc_free(vm.superString->chars);
+    gc_free(vm.libraryPath->chars);
+    gc_free(vm.libraryPath->chars);
+
 #ifdef CYARG_FEATURE_TEST_SYSTEM
     ts_end_session();
 #endif
     keyValueStoreFree(&vm.globals);
+    
 #if defined CYARG_ORDERED_STRING_TREE
     stringStoreInit(&vm.stringStore); // nothing allocated in the string store
 #else
     freeTable(&vm.stringStore);
 #endif
-    freeRoutine(&vm.core0);
+    gc_freeRoutine(&vm.core0);
+    if (vm.core1 != 0 ) gc_freeRoutine(&vm.core1);
+
     freeFunction(&vm.bootFunction);
-    vm.core1 = NULL;
-    vm.initString = NULL;
-    vm.thisString = NULL;
-    vm.superString = NULL;
-    vm.libraryPath = NULL;
+
     vm_objects_free();
 }
 
@@ -250,14 +251,14 @@ void markVMRoots(void) {
     if (vm.core1 != 0) markObject(&vm.core1->obj);
 
     for (int i = 0; i < MAX_PINNED_ROUTINES; i++) {
-        markObject(&vm.pinnedRoutines[i]->obj);
+        if (vm.pinnedRoutines[i] != 0) markObject(&vm.pinnedRoutines[i]->obj);
     }
 
     // todo - replace with xip strings - they need not be GCd but still need to be in the string store
-    markObject(&vm.initString->obj);
-    markObject(&vm.thisString->obj);
-    markObject(&vm.superString->obj);
-    markObject(&vm.libraryPath->obj);
+    if (vm.initString != 0) markObject(&vm.initString->obj);
+    if (vm.thisString != 0) markObject(&vm.thisString->obj);
+    if (vm.superString != 0) markObject(&vm.superString->obj);
+    if (vm.libraryPath != 0) markObject(&vm.libraryPath->obj);
     keyValueStoreMark(&vm.globals);
 }
 
@@ -854,7 +855,6 @@ InterpretResult run(ObjRoutine* routine) {
                     i.as.bigSmallInt.i_.neg_ = instruction == OP_IMMEDIATE_N8 || instruction == OP_IMMEDIATE_N16 || instruction == OP_IMMEDIATE_N24;
                 }
                 i.as.bigSmallInt.i_.literal_ = true;
-                int_invariant(AS_INT(i));
                 push(routine, i);
                 break;
             }
@@ -1621,6 +1621,7 @@ InterpretResult run(ObjRoutine* routine) {
             }
         }
         TR_EXIT(0);
+//        printf("%d %p:%d\n", (int)instruction, routine, routineStackSize(routine));
     }
     TR_EXIT(0);
 

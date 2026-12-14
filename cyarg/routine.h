@@ -22,9 +22,8 @@ typedef struct ObjString ObjString;
 typedef struct CallFrame CallFrame;
 
 void initRoutine(ObjRoutine* routine);
-ObjRoutine* newRoutine();
+ObjRoutine* newRoutine(void);
 void gc_freeRoutine(ObjRoutine* routine);
-void freeRoutine(ObjRoutine* routine);
 void resetRoutine(ObjRoutine* routine, Value error);
 
 bool bindEntryFn(ObjRoutine* routine, ObjClosure* closure);

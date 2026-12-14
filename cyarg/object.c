@@ -32,7 +32,7 @@ void vm_object_alloc_owned(Obj **o, size_t size, ObjType type) {
     object->type = type;
 
     *o = object;
-    gc_register_unowned_object(object);
+    gc_register_object(object);
 
 #ifdef DEBUG_LOG_GC
     PRINTERR("%p allocate %zu for %d\n", (void*)object, size, type);

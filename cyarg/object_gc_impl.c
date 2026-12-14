@@ -54,17 +54,13 @@ void markFunction(ObjFunction* function) {
     markDynamicValueArray(&function->chunk.constants);
 }
 
-extern void *fff;
+
 void blackenObject(Obj* object) {
 #ifdef DEBUG_LOG_GC
     PRINTERR("%p blacken ", (void*)object);
     printObj(object);
     PRINTERR("\n");
 #endif
-    if (fff != 0 && object == fff) {
-        fff=fff;
-    }
-
     switch (object->type) {
         case OBJ_BOUND_METHOD: {
             ObjBoundMethod* bound = (ObjBoundMethod*)object;
@@ -387,15 +383,6 @@ inline static void gc_freeDynamicValueArray(DynamicValueArray* array) {
     heap_free(array->values);
 }
 
-static void gc_freeChunk(Chunk* chunk) {
-    if (!chunk->xip) {
-        heap_free(chunk->code);
-    }
-    heap_free(chunk->lines);
-    gc_freeDynamicValueArray(&chunk->constants);
-}
-
-
 void freeObject(Obj* object) {
 #ifdef DEBUG_LOG_GC
     PRINTERR("%p freeObject type %d\n", (void*)object, object->type);
@@ -409,11 +396,7 @@ void freeObject(Obj* object) {
             break;
         }
         case OBJ_CLOSURE: heap_free(((ObjClosure*)object)->upvalues); break;
-        case OBJ_FUNCTION: {
-            ObjFunction* function = (ObjFunction*)object;
-            gc_freeChunk(&function->chunk);
-            break;
-        }
+        case OBJ_FUNCTION: freeFunction((ObjFunction *)object); break;
         case OBJ_INSTANCE: {
             ObjInstance* instance = (ObjInstance*)object;
             keyValueStoreGCFree(&instance->fields);
@@ -421,9 +404,7 @@ void freeObject(Obj* object) {
         }
         case OBJ_NATIVE: break;
         case OBJ_BUILTIN: break;
-        case OBJ_ROUTINE:
-            gc_freeRoutine((ObjRoutine*)object);
-            break;
+        case OBJ_ROUTINE: gc_freeRoutine((ObjRoutine*)object); break;
         case OBJ_STRING: heap_free(((ObjString*)object)->chars); break;
         case OBJ_UPVALUE: break;
         case OBJ_CHANNELCONTAINER: gc_freeChannelObject((ObjChannelContainer*)object); break;

@@ -87,17 +87,10 @@ void resetRoutine(ObjRoutine* routine, Value e) {
     routineMutexLeave(routine);
 }
 
-void gc_freeRoutine(ObjRoutine* routine)
-{
+void gc_freeRoutine(ObjRoutine* routine) {
     gc_free(routine->stackSlices);
     gc_freeDynamicObjArray(&routine->additionalSlicesArray);
     gc_freeDynamicObjArray(&routine->runtimeErrors);
-}
-
-void freeRoutine(ObjRoutine* routine) {
-    vm_free(routine->stackSlices);
-    freeDynamicObjArray(&routine->additionalSlicesArray);
-    freeDynamicObjArray(&routine->runtimeErrors);
     vm_mutex_deinit(&routine->lock);
 }
 

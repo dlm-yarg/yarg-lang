@@ -133,7 +133,6 @@ void gc_objects(size_t newSize) {
     (void)before;(void)after;
 }
 
-extern void *fff;
 void markObject(Obj* object) {
     assert(((uintptr_t) object & 7) == 0);
     if (object == NULL) return;
@@ -185,7 +184,7 @@ static void markRoots() {
     markCompilerRoots();
 }
 
-static void traceReferences() {
+static void traceReferences(void) {
     while (vm_objects.grayCount > 0) {
         Obj* object = vm_objects.grayStack[--vm_objects.grayCount];
         assert(((uintptr_t) object & 7) == 0);
@@ -193,24 +192,29 @@ static void traceReferences() {
     }
 }
 
-static void sweep() {
+static void sweep(void) {
     Obj* previous = NULL;
     Obj* object = vm_objects.objects;
     while (object != NULL) {
-        if (object->isMarked) {
-            object->isMarked = false;
-            previous = object;
-            object = object->next;
-        } else {
-            Obj* unreached = object;
-            object = object->next;
-            if (previous != NULL) {
-                previous->next = object;
+        if (object->isOwned) {
+            if (object->isMarked) {
+                object->isMarked = false;
+                previous = object;
+                object = object->next;
             } else {
-                vm_objects.objects = object;
-            }
+                Obj* unreached = object;
+                object = object->next;
+                if (previous != NULL) {
+                    previous->next = object;
+                } else {
+                    vm_objects.objects = object;
+                }
 
-            freeObject(unreached);
+                assert(unreached->isOwned);
+                freeObject(unreached);
+            }
+        } else {
+            object = object->next;
         }
     }
 }

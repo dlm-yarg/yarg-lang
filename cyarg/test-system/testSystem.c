@@ -919,13 +919,13 @@ bool testIntrinsicsTriggerInterrupt(uint32_t intId, bool runImmediately)
     TsInterruptThread *triggeredThread = 0;
     for (TsInterruptThread *priorityThread = ts->interruptThreads_.t_; priorityThread < &ts->interruptThreads_.t_[4]; priorityThread++)
     {
+        assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
         for (TsHandler *h = priorityThread->handlers_; h != 0; h = h->next_)
         {
             if (h->interruptNumber_ == intId)
             {
                 assert(triggeredThread == 0 || triggeredThread == priorityThread);
                 triggeredThread = priorityThread;
-                assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
                 if (runImmediately)
                 {
                     h->immediate_++;
@@ -934,9 +934,9 @@ bool testIntrinsicsTriggerInterrupt(uint32_t intId, bool runImmediately)
                 {
                     h->ready_++;
                 }
-                assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
             }
         }
+        assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
         if (triggeredThread == priorityThread && runImmediately)
         {
             assert(pthread_mutex_lock(&priorityThread->mutex_) == 0);
