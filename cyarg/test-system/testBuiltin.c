@@ -129,7 +129,7 @@ bool writeBuiltin(ObjRoutine *routine, int argCount) {
     return ok;
 }
 
-static int ssib = 0;
+static _Atomic int ssib = 0;
 bool interruptBuiltin(ObjRoutine *routine, int argCount) {
     ssib++;
     RS_ENTRY;

@@ -2,6 +2,7 @@
 
 #include <stdalign.h>
 #include <stdio.h>
+#include <assert.h>
 
 #if defined CYARG_CSTDLIB_HEAP
 #include <stdint.h>
@@ -98,6 +99,7 @@ void heap_free(void* pointer) {
         return;
     }
     heap_item* item = (heap_item*)((uint8_t*)pointer - offsetof(heap_item, data));
+    assert(cyarg_heap.bytes_allocated >= item->size);
     cyarg_heap.bytes_allocated -= item->size;
 //    printf("%p free: %zu\n", item, item->size);
     free(item);

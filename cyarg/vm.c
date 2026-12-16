@@ -57,30 +57,30 @@ void pinnedRoutine8(void) { vmPinnedRoutineHandler(8); }
 void pinnedRoutine9(void) { vmPinnedRoutineHandler(9); }
 
 bool installPinnedRoutine(ObjRoutine* pinnedRoutine, uintptr_t* address) {
-    vm_mutex_enter_blocking(&vm.env);
 
     for (size_t i = 0; i < MAX_PINNED_ROUTINES; i++) {
+        gc_lock();
         if (vm.pinnedRoutines[i] == NULL) {
             vm.pinnedRoutines[i] = pinnedRoutine;
             *address = (uintptr_t)vm.pinnedRoutineHandlers[i];
-            vm_mutex_exit(&vm.env);
+            gc_unlock();
             return true;
         }
+        gc_unlock();
     }
-    vm_mutex_exit(&vm.env);
     return false;
 }
 
 bool removePinnedRoutine(uintptr_t address) {
-    vm_mutex_enter_blocking(&vm.env);
     for (size_t i = 0; i < MAX_PINNED_ROUTINES; i++) {
+        gc_lock();
         if (vm.pinnedRoutineHandlers[i] == (PinnedRoutineHandler)address) {
             vm.pinnedRoutineHandlers[i] = NULL;
-            vm_mutex_exit(&vm.env);
+            gc_unlock();
             return true;
         }
     }
-    vm_mutex_exit(&vm.env);
+    gc_unlock();
     return false;
 }
 
@@ -217,8 +217,7 @@ void freeVM(void) {
     gc_free(vm.initString->chars);
     gc_free(vm.thisString->chars);
     gc_free(vm.superString->chars);
-    gc_free(vm.libraryPath->chars);
-    gc_free(vm.libraryPath->chars);
+    if (vm.libraryPath != 0) gc_free(vm.libraryPath->chars);
 
 #ifdef CYARG_FEATURE_TEST_SYSTEM
     ts_end_session();
@@ -969,7 +968,10 @@ InterpretResult run(ObjRoutine* routine) {
             }
             case OP_GET_UPVALUE: {
                 uint8_t slot = READ_BYTE();
-                push(routine, frame->closure->upvalues[slot]->contents->value);
+                gc_lock();
+                Value v = frame->closure->upvalues[slot]->contents->value;
+                gc_unlock();
+                push(routine, v);
                 break;
             }
             case OP_SET_UPVALUE: {

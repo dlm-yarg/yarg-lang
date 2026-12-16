@@ -37,6 +37,9 @@ struct WaitingHelperParam {
 };
 static void *waitingHelperThreadEntry(void *waitingHelperParamV) {
     struct WaitingHelperParam p = *(struct WaitingHelperParam *)waitingHelperParamV;
+    char name[26];
+    snprintf(name, 26, "/yargsg%p", p.sg);
+    pthread_setname_np(name);
     assert(sem_post(p.sg->ready) == 0); // newSyncGroup can reuse param now
     ObjChannelContainer *ch = AS_CHANNEL(arrayElement(p.sg->channel_array_val, p.i));
     while (1) {

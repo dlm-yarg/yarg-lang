@@ -256,12 +256,14 @@ void yieldFromRoutine(ObjRoutine* routine) {
 static void closeUpvalues(ObjRoutine* routine, size_t last) {
     RS_ENTRY;
     TR_ENTRY;
+    gc_lock();
     while (routine->openUpvalues != NULL && routine->openUpvalues->stackOffset >= last) {
         ObjUpvalue* upvalue = routine->openUpvalues;
         upvalue->closed = *upvalue->contents;
         upvalue->contents = &upvalue->closed;
         routine->openUpvalues = upvalue->next;
     }
+    gc_unlock();
     TR_EXIT(0);
     RS_EXIT(0);
 }
@@ -442,7 +444,9 @@ void routineCaptureUpvalue(ObjRoutine* routine, ObjClosure* closure, int i, bool
             createdUpvalue->next = upvalue;
 
             if (prevUpvalue == NULL) {
+                gc_lock();
                 routine->openUpvalues = createdUpvalue;
+                gc_unlock();
             } else {
                 prevUpvalue->next = createdUpvalue;
             }
@@ -704,7 +708,6 @@ ObjString* routineToString(Value routineVal) {
     assert(!IS_NIL(routineVal));
     assert(IS_ROUTINE(routineVal));
     ObjRoutine* routine = AS_ROUTINE(routineVal);
-    RS_ENTRY;
     int buffer_size = snprintf(NULL, 0, "<R%p>", routine);
     char* buffer = ALLOCATE(char, buffer_size + 1);
     if (routine == &vm.core0) {
@@ -716,7 +719,6 @@ ObjString* routineToString(Value routineVal) {
     }
     ObjString* result = takeString(buffer, buffer_size);
     TR_EXIT(1);
-    RS_EXIT(0);
     return result;
 }
 

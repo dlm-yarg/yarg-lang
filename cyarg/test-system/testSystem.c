@@ -284,7 +284,7 @@ void ts_end_session(void) {
         snprintf(name, 9, "/yargit%d", i);
         assert(sem_unlink(name) == 0);
         assert(pthread_mutex_destroy(&priorityThread->mutex_) == 0);
-        int e = pthread_join(priorityThread->t_, 0);
+        (void)pthread_join(priorityThread->t_, 0);
     }
 
     assert(sem_close(ts->mainSync_) == 0);
@@ -343,6 +343,7 @@ static void *runCore(void *entryV) // thread entry
     entry = entryV;
 
     TestSystem *ts = self();
+    pthread_setname_np("secondCore");
 
     struct sched_param sp;
     int policy = SCHED_FIFO;
@@ -377,6 +378,9 @@ void *simulateInterruptPriority(void *interruptThreadV) // thread entry
     TestSystem *ts = self();
     int i = (int)(uintptr_t)interruptThreadV;
     TsInterruptThread *priorityThread = &ts->interruptThreads_.t_[i];
+    char name[9];
+    snprintf(name, 9, "/yargit%d", i);
+    (void)pthread_setname_np(name);
 
     struct sched_param sp;
     int policy = SCHED_FIFO;

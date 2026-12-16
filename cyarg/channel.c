@@ -55,6 +55,9 @@ ObjChannelContainer* newChannel(ObjRoutine* routine, size_t capacity) {
     snprintf(name, 26, "/yargch%p", channel);
     (void)sem_unlink(name);
     channel->access = sem_open(name, O_CREAT | O_EXCL, S_IRUSR | S_IWUSR, 0);
+    char tname[26];
+    int e = pthread_getname_np(pthread_self(), tname, 26);
+    printf("newChannel() %s %ld %zu %s\n", tname, (long)channel->access, channel->occupied, name);
     if (channel->access == SEM_FAILED) {
         runtimeError(routine, "Semaphore open failed.");
         TR_EXIT(0);
@@ -142,6 +145,11 @@ void sendChannel(ObjChannelContainer* channel, Value data) {
     channelMutexLeave(channel);
 
 #ifdef CYARG_PTHREADS_SYNC
+    char name[26];
+    (void)pthread_getname_np(pthread_self(), name, 26);
+    channelMutexEnter(channel);
+    printf("sendChannel() %s %ld %zu\n", name, (long)channel->access, channel->occupied);
+    channelMutexLeave(channel);
     assert(sem_post(channel->access) == 0);
 #endif
 }
@@ -161,13 +169,17 @@ Value collectFromChannel(ObjChannelContainer* channel) {
 }
 
 Value receiveChannel(ObjChannelContainer* channel) {
-
 #if defined (CYARG_PICO_BUSY_SYNC)
     while (channel->occupied == 0) {
         // stall/block until data
         tight_loop_contents();
     }
 #elif defined(CYARG_PTHREADS_SYNC)
+    char name[26];
+    (void)pthread_getname_np(pthread_self(), name, 26);
+    channelMutexEnter(channel);
+    printf("receiveChannel() %s %ld %zu\n", name, (long)channel->access, channel->occupied);
+    channelMutexLeave(channel);
     if (sem_wait(channel->access) != 0) {
         return NIL_VAL;
     }
@@ -192,7 +204,12 @@ bool shareChannel(ObjChannelContainer* channel, Value data) {
     channelMutexLeave(channel);
 
 #ifdef CYARG_PTHREADS_SYNC
-    if (!result) {
+    if (result > 0) {
+        channelMutexEnter(channel);
+        char name[26];
+        (void)pthread_getname_np(pthread_self(), name, 26);
+        printf("shareChannel() %s %ld %zu\n", name, (long)channel->access, channel->occupied);
+        channelMutexLeave(channel);
         assert(sem_post(channel->access) == 0);
     }
 #endif

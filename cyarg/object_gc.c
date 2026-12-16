@@ -98,6 +98,7 @@ void gc_own_object(Obj const *object) {
     vm_mutex_exit(vm_objects.mutex);
 }
 
+// todo - delete this?
 void gc_disown_object(Obj const* object) {
     vm_mutex_enter_blocking(vm_objects.mutex);
     if (object != 0 && object->isOwned) {
@@ -137,7 +138,6 @@ void markObject(Obj* object) {
     assert(((uintptr_t) object & 7) == 0);
     if (object == NULL) return;
     if (object->isMarked) return;
-    if (!object->isOwned) return;
 
 #ifdef DEBUG_LOG_GC
     PRINTERR("%p mark ", (void*)object);
@@ -176,7 +176,7 @@ static void markRoots() {
     // todo - log anything after N (e.g. 8) in the list as the allocator may not have passed ownership to GC
     Obj *i = vm_objects.objects;
     while (i != 0) {
-        if (i->isOwned) markObject(i);
+        markObject(i);
         i = i->next;
     }
 
@@ -214,6 +214,7 @@ static void sweep(void) {
                 freeObject(unreached);
             }
         } else {
+            previous = object;
             object = object->next;
         }
     }
