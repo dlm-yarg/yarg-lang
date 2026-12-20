@@ -127,6 +127,8 @@ target_sources(cyarg PRIVATE
     stringstore.c
     keyvaluestore.h
     keyvaluestore.c
+    synch.h
+    synch.c
     )
 
 if (CYARG_HOSTING STREQUAL "HOSTED")
