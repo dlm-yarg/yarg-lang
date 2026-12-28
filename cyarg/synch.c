@@ -215,7 +215,7 @@ bool synchListTryPopFront(SynchList *sl, void *item) {
     int next;
     if (read == l->n) {
         read = 0;
-        next = 1;
+        next = 0;
     } else {
         next = read + 1;
     }

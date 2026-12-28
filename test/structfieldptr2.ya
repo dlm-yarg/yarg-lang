@@ -63,4 +63,3 @@ irq_remove_handler(0, handler_address1);
 //irq_remove_handler(1, handler_address2);
 
 print test_sync();
-
