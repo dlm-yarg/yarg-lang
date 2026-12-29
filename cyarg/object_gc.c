@@ -181,10 +181,12 @@ static void markRoots() {
 }
 
 static void traceReferences(void) {
-    while (vm_objects.grayCount > 0) {
-        Obj* object = vm_objects.grayStack[--vm_objects.grayCount];
-        assert(((uintptr_t) object & 7) == 0);
-        blackenObject(object);
+    Obj* object = vm_objects.objects;
+    while (object != NULL) {
+        if (!object->isOwned) {
+            object->isMarked = false;
+        }
+        object = object->next;
     }
 }
 
