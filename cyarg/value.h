@@ -121,7 +121,7 @@ int snprintValue(char *, int, Value const *);
 ObjString* valueToString(Value value);
 
 // Dynamic array of Values. Takes ownership of the passed value before growing the array.
-typedef struct {
+typedef struct DynamicValueArray {
     int capacity;
     int count;
     Value stash;

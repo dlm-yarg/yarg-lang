@@ -66,9 +66,9 @@ void gc_freeSyncGroup(ObjSyncGroup* group) {
     vm_mutex_deinit(&group->group_lock);
 }
 
-void markSyncGroup(ObjSyncGroup* group) {
-    markValue(group->channel_array_val);
-    markValue(group->result_array_val);
+void markSyncGroup(ObjSyncGroup *group, bool doNotDelete) {
+    markValueTree(&group->channel_array_val, doNotDelete);
+    markValueTree(&group->result_array_val, doNotDelete);
 }
 
 int snprintSyncGroup(char *s, int n, ObjSyncGroup const *g) {

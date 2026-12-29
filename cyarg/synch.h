@@ -17,7 +17,7 @@
 #define CYARG_SEM_SIZE 1
 #define CYARG_LIST_SIZE 3
 #define CYARG_MUTEX_SIZE 1
-#define CYARG_ONE_OFSIZE 1
+#define CYARG_ONE_OF_SIZE 2
 
 typedef struct Value Value;
 
@@ -34,7 +34,7 @@ typedef struct SynchMutex {
 } SynchMutex;
 
 typedef struct SynchOneOf {
-    uint64_t i[CYARG_ONE_OFSIZE];
+    uint64_t i[CYARG_ONE_OF_SIZE];
 } SynchOneOf;
 
 void synchSemInit(SynchSem *, int initialCount);

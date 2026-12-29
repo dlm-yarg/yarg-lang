@@ -6,6 +6,7 @@
 
 #include "memory.h"
 #include "object_gc.h"
+#include "object_gc_impl.h"
 
 void initChunk(Chunk* chunk) {
     chunk->count = 0;
@@ -19,9 +20,9 @@ void initChunk(Chunk* chunk) {
 
 void freeChunk(Chunk* chunk) {
     if (!chunk->xip) {
-        vm_free(chunk->code);
+        gc_free(chunk->code);
     }
-    vm_free(chunk->lines);
+    gc_free(chunk->lines);
     freeDynamicValueArray(&chunk->constants);
 }
 

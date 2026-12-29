@@ -19,8 +19,8 @@
 typedef void (*PinnedRoutineHandler)(void);
 
 typedef struct {
-    ObjRoutine core0;
-    ObjFunction bootFunction;
+    ObjRoutine* core0;
+    ObjFunction* bootFunction;
     ObjRoutine* core1;
 
     ObjRoutine* pinnedRoutines[MAX_PINNED_ROUTINES];

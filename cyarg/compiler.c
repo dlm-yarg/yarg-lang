@@ -20,8 +20,6 @@
 #include "yargstructtype.h"
 #include "vm.h" // only for initstring
 
-typedef struct Compiler Compiler;
-
 #if DEBUG_GC_TEMP_TRACKING
 #define CC_ENTRY size_t _cc_entry_ = routineStackSize(current->context)
 #define CC_EXIT(EX) do { assert(routineStackSize(current->context) == _cc_entry_ + EX); } while(0)
@@ -50,8 +48,10 @@ typedef struct {
     bool isLocal;
 } Upvalue;
 
-typedef struct Compiler {
-    struct Compiler* enclosing;
+typedef struct ObjCompiler {
+    Obj obj;
+
+    struct ObjCompiler* enclosing;
     ObjRoutine* context;
     ObjFunction* function;
     FunctionType type;
@@ -64,17 +64,17 @@ typedef struct Compiler {
     int localCount;
     Upvalue upvalues[UINT8_COUNT];
     int scopeDepth;
-} Compiler;
+} ObjCompiler;
 
 typedef struct ClassCompiler {
     struct ClassCompiler* enclosing;
     bool hasSuperclass;
 } ClassCompiler;
 
-static struct Compiler* current = NULL;
+static struct ObjCompiler* current = NULL; // todo - not a global!
 static ClassCompiler* currentClass = NULL;
 
-static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name, ObjRoutine* routine) {
+static void initCompiler(ObjCompiler* compiler, FunctionType type, ObjString* name, ObjRoutine* routine) {
     RS_ENTRY;
     TR_ENTRY;
     compiler->enclosing = current;
@@ -92,7 +92,6 @@ static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name,
     current = compiler;
 
     compiler->function = newFunction();
-    vm_object_owned(&compiler->function->obj);
 
     if (type != TYPE_SCRIPT) {
         current->function->fName = name;
@@ -107,7 +106,6 @@ static void initCompiler(Compiler* compiler, FunctionType type, ObjString* name,
     } else {
         local->name = vm.emptyString;
     }
-    vm_object_owned(&local->name->obj);
     TR_EXITR(-1, 0);
     RS_EXIT(0);
 }
@@ -192,7 +190,7 @@ static bool identifiersEqual(ObjString* a, ObjString* b) {
     return result;
 }
 
-static int resolveLocal(Compiler* compiler, ObjString* name) {
+static int resolveLocal(ObjCompiler* compiler, ObjString* name) {
     CC_ENTRY;
     for (int i = compiler->localCount - 1; i >= 0; i--) {
         Local* local = &compiler->locals[i];
@@ -224,7 +222,7 @@ static void addLocal(ObjString* name) {
     CC_EXIT(0);
 }
 
-static int addUpvalue(Compiler* compiler, uint8_t index, bool isLocal, ObjString* name) {
+static int addUpvalue(ObjCompiler *compiler, uint8_t index, bool isLocal, ObjString *name) {
     CC_ENTRY;
     int upvalueCount = compiler->function->upvalueCount;
 
@@ -248,7 +246,7 @@ static int addUpvalue(Compiler* compiler, uint8_t index, bool isLocal, ObjString
     return compiler->function->upvalueCount++;
 }
 
-static int resolveUpvalue(Compiler* compiler, ObjString* name) {
+static int resolveUpvalue(ObjCompiler *compiler, ObjString *name) {
     CC_ENTRY;
     if (compiler->enclosing == NULL) return -1;
 
@@ -1076,9 +1074,10 @@ static void generateStmtIf(ObjStmtIf* ctrl) {
 
 static void generateFunction(FunctionType type, ObjStmtFunDeclaration* decl) {
     CC_ENTRY;
-    Compiler compiler;
+    ObjCompiler *compiler = ALLOCATE_OBJ(ObjCompiler, OBJ_COMPILER);
+
     assert(current->context != NULL);
-    initCompiler(&compiler, type, decl->name, current->context);
+    initCompiler(compiler, type, decl->name, current->context);
     beginScope();
 
     for (int i = 0; i < decl->parameters.objectCount; i++) {
@@ -1095,9 +1094,11 @@ static void generateFunction(FunctionType type, ObjStmtFunDeclaration* decl) {
     emitBytes(OP_CLOSURE, makeConstant(FUNCTION_VAL(function)));
 
     for (int i = 0; i < function->upvalueCount; i++) {
-        emitByte(compiler.upvalues[i].isLocal ? 1 : 0);
-        emitByte(compiler.upvalues[i].index);
+        emitByte(compiler->upvalues[i].isLocal ? 1 : 0);
+        emitByte(compiler->upvalues[i].index);
     }
+
+    vm_object_owned(compiler);
     CC_EXIT(0);
 }
 
@@ -1391,15 +1392,15 @@ Value compile(ObjRoutine* routine) {
     push(routine, IMPL_OBJ_VAL((Obj*)parser));
     vm_object_owned((Obj *)parser);
 
-    Compiler compiler;
-    initCompiler(&compiler, TYPE_SCRIPT, NULL, routine);
+    ObjCompiler *compiler = ALLOCATE_OBJ(ObjCompiler, OBJ_COMPILER);
+    initCompiler(compiler, TYPE_SCRIPT, NULL, routine);
 
     Value parseErrors = parse(routine);
     if (IS_NIL(parseErrors)) {
         generate(ast->statements);
     }
 
-    Value errors = duplicateAsValueArray(&compiler.errors);
+    Value errors = duplicateAsValueArray(&compiler->errors);
     push(routine, errors);
     vm_value_owned(&errors);
 
@@ -1425,21 +1426,21 @@ Value compile(ObjRoutine* routine) {
 
     TR_EXITR(-1, 0);
     RS_EXIT(1);
+    vm_object_owned(&compiler->obj);
     return result;
 }
 
-void markCompilerRoots() {
-    Compiler* compiler = current;
-    while (compiler != NULL) {
-        markObject((Obj*)compiler->function);
-        markObject((Obj*)compiler->context);
-        markObject((Obj*)compiler->recent);
-        markDynamicObjArray(&compiler->errors);
+void markCompiler(ObjCompiler *c, bool doNotDelete) {
+    while (c != NULL) {
+        markObjectTree((Obj *)c->function, doNotDelete);
+        markObjectTree((Obj *)c->context, doNotDelete);
+        markObjectTree((Obj *)c->recent, doNotDelete);
+        markDynamicObjArrayTree(&c->errors, doNotDelete);
 
-        for (int i = 0; i < compiler->localCount; i++) {
-            markObject((Obj*)compiler->locals[i].name);
+        for (int i = 0; i < c->localCount; i++) {
+            markObjectTree((Obj*)c->locals[i].name, doNotDelete);
         }
 
-        compiler = compiler->enclosing;
+        c = c->enclosing;
     }
 }

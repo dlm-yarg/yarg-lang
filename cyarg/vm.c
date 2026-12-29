@@ -137,16 +137,24 @@ void fatalVMError(const char* format, ...) {
     exit(5);
 }
 
-static void defineNative(ObjRoutine* context, const char* name, NativeFn function) {
+static void defineNative(const char* name, NativeFn function) {
     ObjString* nameString = copyString(name, (int)strlen(name));
     ObjNative* native = newNative(function);
 
     keyValueStoreSetValue(&vm.globals, nameString, &NATIVE_VAL(native));
+}
 
+static void undefineNative(char const *name) {
+    ObjString* nameString = copyString(name, (int)strlen(name));
+
+    Value v;
+    bool found = keyValueStoreGetValue(&vm.globals, nameString, &v);
+
+    if (found) vm_value_owned(&v);
     vm_object_owned(&nameString->obj);
 }
 
-static void defineGlobal(ObjRoutine* context, const char* name, Value value) {
+static void defineGlobal(const char* name, Value value) {
     ObjString* nameString = copyString(name, (int)strlen(name));
 
     keyValueStoreSetValue(&vm.globals, nameString, &value);
@@ -179,55 +187,91 @@ void initVMRuntime(void) {
     stringStoreInit(&vm.stringStore);
 
     // We have two Obj here not on the heap. hack up their init.
-    vm.core0.obj.type = OBJ_ROUTINE;
-    initRoutine(&vm.core0);
+    vm.core0 = ALLOCATE_OBJ(ObjRoutine, OBJ_ROUTINE);
+    vm.core0->obj.type = OBJ_ROUTINE;
+    initRoutine(vm.core0);
 
-    vm.bootFunction.obj.type = OBJ_FUNCTION;
-    initFunction(&vm.bootFunction);
+    vm.bootFunction = ALLOCATE_OBJ(ObjFunction, OBJ_FUNCTION);
+    vm.bootFunction->obj.type = OBJ_FUNCTION;
+    initFunction(vm.bootFunction);
 
     vm.initString = copyString("init", 4);
     vm.thisString = copyString("this", 4);
     vm.superString = copyString("super", 5);
     vm.emptyString = copyString("", 0);
 
-    defineNative(&vm.core0, "clock", clockNative);
-    defineNative(&vm.core0, "c_clock_get_hz", clock_get_hzNative);
+    defineNative("clock", clockNative);
+    defineNative("c_clock_get_hz", clock_get_hzNative);
 
-    defineNative(&vm.core0, "irq_remove_handler", irq_remove_handlerNative);
-    defineNative(&vm.core0, "irq_add_shared_handler", irq_add_shared_handlerNative);
+    defineNative("irq_remove_handler", irq_remove_handlerNative);
+    defineNative("irq_add_shared_handler", irq_add_shared_handlerNative);
 
-    defineNative(&vm.core0, "c_stdin_gets", stdin_getsNative);
-    defineNative(&vm.core0, "c_stdin_eof", stdin_eofNative);
-    defineNative(&vm.core0, "c_stdout_puts", stdout_putsNative);
-    defineNative(&vm.core0, "c_stderr_puts", stderr_putsNative);
-    defineNative(&vm.core0, "c_stderr_put_newline", stderr_put_newlineNative);
+    defineNative("c_stdin_gets", stdin_getsNative);
+    defineNative("c_stdin_eof", stdin_eofNative);
+    defineNative("c_stdout_puts", stdout_putsNative);
+    defineNative("c_stderr_puts", stderr_putsNative);
+    defineNative("c_stderr_put_newline", stderr_put_newlineNative);
 
-    defineNative(&vm.core0, "c_readFileIntoBuffer", readFileIntoBufferNative);
-    defineNative(&vm.core0, "c_fileSize", fileSizeNative);
-    defineNative(&vm.core0, "c_fileExists", fileExistsNative);
+    defineNative("c_readFileIntoBuffer", readFileIntoBufferNative);
+    defineNative("c_fileSize", fileSizeNative);
+    defineNative("c_fileExists", fileExistsNative);
 
 #if defined(CYARG_FEATURE_HOSTED_REPL)
-    defineNative(&vm.core0, "host_argc", host_argcNative);
-    defineNative(&vm.core0, "host_argn", host_argnNative);
-    defineNative(&vm.core0, "host_exitCode", host_exitCodeNative);
+    defineNative("host_argc", host_argcNative);
+    defineNative("host_argn", host_argnNative);
+    defineNative("host_exitCode", host_exitCodeNative);
 #endif
 
     uintptr_t vm_xip_start = (uintptr_t)xipLibHeader;
-    defineGlobal(&vm.core0, "vm_xip_start", ADDRESS_VAL(vm_xip_start));
+    defineGlobal("vm_xip_start", ADDRESS_VAL(vm_xip_start));
 
-    defineNative(&vm.core0, "vm_xip_string_node", vm_xip_string_nodeNative);
-    defineNative(&vm.core0, "vm_trace_on", vm_trace_onNative);
-    defineNative(&vm.core0, "vm_trace_off", vm_trace_offNative);
-    defineNative(&vm.core0, "vm_trace_note", vm_trace_noteNative);
-    defineNative(&vm.core0, "vm_force_gc", vm_force_gcNative);
+    defineNative("vm_xip_string_node", vm_xip_string_nodeNative);
+    defineNative("vm_trace_on", vm_trace_onNative);
+    defineNative("vm_trace_off", vm_trace_offNative);
+    defineNative("vm_trace_note", vm_trace_noteNative);
+    defineNative("vm_force_gc", vm_force_gcNative);
 }
 
 void freeVM(void) {
-    gc_free(vm.initString->chars);
-    gc_free(vm.thisString->chars);
-    gc_free(vm.superString->chars);
-    gc_free(vm.emptyString->chars);
-    if (vm.libraryPath != 0) gc_free(vm.libraryPath->chars);
+    gc_own_object(&vm.initString->obj);
+    gc_own_object(&vm.thisString->obj);
+    gc_own_object(&vm.superString->obj);
+    gc_own_object(&vm.emptyString->obj);
+    gc_own_object(&vm.libraryPath->obj);
+
+    undefineNative("clock");
+    undefineNative("c_clock_get_hz");
+    undefineNative("irq_remove_handler");
+    undefineNative("irq_add_shared_handler");
+    undefineNative("c_stdin_gets");
+    undefineNative("c_stdin_eof");
+    undefineNative("c_stdout_puts");
+    undefineNative("c_stderr_puts");
+    undefineNative("c_stderr_put_newline");
+    undefineNative("c_readFileIntoBuffer");
+    undefineNative("c_fileSize");
+    undefineNative("c_fileExists");
+    undefineNative("host_argc");
+    undefineNative("host_argn");
+    undefineNative("host_exitCode");
+
+    undefineNative("vm_xip_start");
+
+    undefineNative("vm_xip_string_node");
+    undefineNative("vm_trace_on");
+    undefineNative("vm_trace_off");
+    undefineNative("vm_trace_note");
+    printObjects();
+    undefineNative("vm_force_gc");
+    printObjects();
+
+    gc_own_object(&vm.core0->obj);
+    gc_own_object(&vm.bootFunction->obj);
+    gc_own_object((Obj *)vm.core1);
+
+    for (int i = 0; i < MAX_PINNED_ROUTINES; i++) {
+        gc_own_object((Obj *)vm.pinnedRoutines[i]);
+    }
 
 #ifdef CYARG_FEATURE_TEST_SYSTEM
     ts_end_session();
@@ -239,10 +283,6 @@ void freeVM(void) {
 #else
     freeTable(&vm.stringStore);
 #endif
-    gc_freeRoutine(&vm.core0);
-    if (vm.core1 != 0 ) gc_freeRoutine(vm.core1);
-
-    freeFunction(&vm.bootFunction);
 
     vm_objects_free();
 }
@@ -252,24 +292,7 @@ void vmRemoveUnmarkedRoots() {
 }
 
 void markVMRoots(void) {
-
-    markRoutine(&vm.core0);
-    markFunction(&vm.bootFunction);
-
-    markObject((Obj*)vm.core1);
-
-    for (int i = 0; i < MAX_PINNED_ROUTINES; i++) {
-        markObject((Obj*)vm.pinnedRoutines[i]);
-    }
-
-    // todo - replace with xip strings - they need not be GCd but still need to be in the string store
-    markObject((Obj*)vm.initString);
-    markObject((Obj*)vm.thisString);
-    markObject((Obj*)vm.superString);
-    markObject((Obj*)vm.emptyString);
-    markObject((Obj*)vm.libraryPath);
-    
-    keyValueStoreMark(&vm.globals);
+    keyValueStoreMark(&vm.globals, true);
 }
 
 bool callfn(ObjRoutine* routine, ObjClosure* closure, int argCount) {
@@ -1448,7 +1471,7 @@ InterpretResult run(ObjRoutine* routine) {
             }
             case OP_CLOSE_UPVALUE: op_close_upvalues(routine); break;
             case OP_YIELD: {
-                if (routine == &vm.core0) {
+                if (routine == vm.core0) {
                     runtimeError(routine, "Cannot yield from initial routine.");
                     TR_EXIT(0);
                     return INTERPRET_RUNTIME_ERROR;
@@ -1633,19 +1656,18 @@ InterpretResult run(ObjRoutine* routine) {
 typedef void (*bindBootstrapFunction)(ObjString* script);
 
 static void bindBootstrapCode(const char* name, size_t nameLength, const uint8_t code[], size_t codeLength) {
-    vm.bootFunction.fName = copyString(name, (int)nameLength);
-    vm_object_owned(&vm.bootFunction.fName->obj);
+    vm.bootFunction->fName = copyString(name, (int)nameLength);
 
     for (size_t i = 0; i < codeLength; i++) {
-        writeChunk(&vm.bootFunction.chunk, code[i], 0);
+        writeChunk(&vm.bootFunction->chunk, code[i], 0);
     }
 }
 
 static void bindBootstrapScript(const char* name, size_t nameLength, const uint8_t code[], size_t codeLength,
                                 ObjString* script, size_t constantIndex) {
     bindBootstrapCode(name, nameLength, code, codeLength);
-    uint8_t constant = addConstant(&vm.bootFunction.chunk, STRING_VAL(script));
-    assert(constant == vm.bootFunction.chunk.code[constantIndex]);
+    uint8_t constant = addConstant(&vm.bootFunction->chunk, STRING_VAL(script));
+    assert(constant == vm.bootFunction->chunk.code[constantIndex]);
 }
 
 // note that it is assumed that the initial script is well-formed and won't
@@ -1685,17 +1707,16 @@ uint8_t xip_bootstrap[] = {
 InterpretResult bootstrapVM(Value* bootstrapResult, ObjString* script) {
     gc_objects_now();
     TR_ENTRY;
-    ObjClosure* closure = newClosure(&vm.bootFunction);
+    ObjClosure* closure = newClosure(vm.bootFunction);
 
-    bindEntryFn(&vm.core0, closure);
-    vm_object_owned(&closure->obj);
-    pushEntryElements(&vm.core0);
+    bindEntryFn(vm.core0, closure);
+    pushEntryElements(vm.core0);
 
-    enterEntryFunction(&vm.core0);
+    enterEntryFunction(vm.core0);
 
-    InterpretResult result = run(&vm.core0);
+    InterpretResult result = run(vm.core0);
     if (result == INTERPRET_OK) {
-        *bootstrapResult = pop(&vm.core0);
+        *bootstrapResult = pop(vm.core0);
     } else {
         *bootstrapResult = NIL_VAL;
     }

@@ -14,6 +14,7 @@
 #include "value_cell.h"
 #include "packed_containers.h"
 #include "routine.h"
+#include "object_gc_impl.h"
 
 bool isObjValue(Value value) {
     if (value.type == &yargTypes.implementation_obj && value.as.obj != NULL) return true;
@@ -233,7 +234,7 @@ void appendToDynamicValueArray(DynamicValueArray* array, Value value) {
 }
 
 void freeDynamicValueArray(DynamicValueArray* array) {
-    vm_free(array->values);
+    gc_free(array->values);
     initDynamicValueArray(array);
 }
 
@@ -385,7 +386,7 @@ static ObjString* structToString(Value stVal) {
 }
 
 int snprintValue(char *s, int n, Value const *v) {
-#warning "do""
+#warning "do"
     return 0;
 }
 

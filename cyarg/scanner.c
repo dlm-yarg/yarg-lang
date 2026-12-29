@@ -28,8 +28,8 @@ ObjScanner* newScanner(ObjString* source) {
     return scanner;
 }
 
-void markScanner(ObjScanner* scanner) {
-    markObject((Obj*)scanner->source);
+void markScanner(ObjScanner* scanner, bool doNotDelete) {
+    markObjectTree((Obj*)scanner->source, doNotDelete);
 }
 
 static bool isAlpha(char c) {

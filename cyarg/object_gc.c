@@ -31,10 +31,6 @@ typedef struct objects {
     Obj* objects;
 
     int numUnowned;
-
-    int grayCount;
-    int grayCapacity;
-    Obj** grayStack;
 } objects;
 
 objects vm_objects; 
@@ -55,7 +51,6 @@ void gc_unlock() {
     vm_mutex_exit(vm_objects.mutex);
 }
 
-
 void vm_objects_free() {
     printObjects();
     gc_objects_now();
@@ -67,7 +62,6 @@ void vm_objects_free() {
         object = next;
     }
 
-    heap_free(vm_objects.grayStack);
     size_t hba = heap_bytes_allocated();
     if (hba != 0)
         printf("LEAK: %zu\n", hba);
@@ -131,95 +125,64 @@ void gc_objects_now(void) {
     (void)before;(void)after;
 }
 
-void markObject(Obj* object) {
-    assert(((uintptr_t) object & 7) == 0);
-    if (object == NULL) return;
-    if (object->isMarked) return;
-
-#ifdef DEBUG_LOG_GC
-    PRINTERR("%p mark ", (void*)object);
-    printObj(object);
-    PRINTERR("\n");
-#endif
-
-    object->isMarked = true;
-
-    if (vm_objects.grayCapacity < vm_objects.grayCount + 1) {
-        vm_objects.grayCapacity = GROW_CAPACITY(vm_objects.grayCapacity);
-        vm_objects.grayStack = (Obj**)heap_reallocate(vm_objects.grayStack, sizeof(Obj*) * vm_objects.grayCapacity);
-
-        if (vm_objects.grayStack == NULL) fatalVMError("Failed to allocate gray stack.");
-    }
-
-    vm_objects.grayStack[vm_objects.grayCount++] = object;
-}
-
-void markValue(Value value) {
-    if (isObjValue(value)) {
-        markObject(value.as.obj);
-    }
-    else if (IS_BIG_INT(value)) {
-        markObject((Obj *)AS_OBJINT(value));
-    }
-    markObject((Obj*)value.type);
-}
-
 void gc_free(void* ptr) {
     heap_free(ptr);
 }
 
 static void markRoots() {
-    // ensure partially constructed objects are not deleted
-    Obj *i = vm_objects.objects;
-    while (i != 0) {
-        markObject(i);
-        i = i->next;
+    Obj* object = vm_objects.objects;
+    while (object != NULL) {
+        assert(!object->isMarked);
+        object = object->next;
     }
+}
 
-    markVMRoots();
-    markCompilerRoots();
+static void checkRoots() {
+    Obj* object = vm_objects.objects;
+    while (object != NULL) {
+        assert(!object->isMarked);
+        object = object->next;
+    }
 }
 
 static void traceReferences(void) {
     Obj* object = vm_objects.objects;
     while (object != NULL) {
         if (!object->isOwned) {
-            object->isMarked = false;
+            markObject(object);
         }
         object = object->next;
     }
 }
 
+static int swi = 0;
 static void sweep(void) {
+swi++;
     Obj* previous = NULL;
     Obj* object = vm_objects.objects;
     while (object != NULL) {
-        if (object->isOwned) {
-            if (object->isMarked) {
-                object->isMarked = false;
-                previous = object;
-                object = object->next;
-            } else {
-                Obj* unreached = object;
-                object = object->next;
-                if (previous != NULL) {
-                    previous->next = object;
-                } else {
-                    vm_objects.objects = object;
-                }
-
-                assert(unreached->isOwned);
-                freeObject(unreached);
-            }
-        } else {
+        if (object->isMarked) {
+            object->isMarked = false;
             previous = object;
             object = object->next;
+        } else {
+            Obj* unreached = object;
+            object = object->next;
+            if (previous != NULL) {
+                previous->next = object;
+            } else {
+                vm_objects.objects = object;
+            }
+
+            assert(unreached->isOwned);
+            assert(!unreached->isMarked);
+            freeObject(unreached);
         }
     }
 }
 
-static atomic_bool collectGarbageCollecting = false;
 static void collectGarbage() {
+    static atomic_bool collectGarbageCollecting = false;
     bool expecting = false;
     bool free = atomic_compare_exchange_strong(&collectGarbageCollecting, &expecting, true);
     if (!free) return;
@@ -228,14 +191,12 @@ static void collectGarbage() {
     heap_log_diagnostics();
     size_t before = heap_bytes_allocated();
 #endif
-    size_t before = heap_bytes_allocated();
-
     if (!heap_invariant()) {
         fatalVMError("heap invariants do not hold as gc starts");
     }
 
     markRoots();
-//    printf("Grey size %d\n", vm_objects.grayCount);
+    markVMRoots();
     traceReferences();
     vmRemoveUnmarkedRoots();
     sweep();

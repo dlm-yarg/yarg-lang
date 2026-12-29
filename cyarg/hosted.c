@@ -39,7 +39,7 @@ int bootHosted() {
     InterpretResult result = bootXIP();
 
     if (result == INTERPRET_RUNTIME_ERROR) {
-        reportErrors(vm.core0.error);
+        reportErrors(vm.core0->error);
         return EX_SOFTWARE;
     } else {
         return vmHost.exitCode;
@@ -56,7 +56,7 @@ int bootstrapHostedFile(const char* path) {
 
     TR_EXIT(0);
     if (result == INTERPRET_RUNTIME_ERROR) {
-        reportErrors(vm.core0.error);
+        reportErrors(vm.core0->error);
         TR_EXIT(0);
         return EX_SOFTWARE;
     } else {
@@ -80,7 +80,7 @@ int compileFile(const char* path, const char* outputPath) {
 
     int exitCode = EX_OK;
     if (result == INTERPRET_RUNTIME_ERROR) {
-        reportErrors(vm.core0.error);
+        reportErrors(vm.core0->error);
         exitCode = EX_SOFTWARE;
     } else if (result == INTERPRET_OK && !IS_NIL(compileErrors)) {
         reportErrors(compileErrors);
@@ -119,7 +119,7 @@ int disassembleFile(const char* path) {
     int returnCode = EX_OK;
 
     if (result == INTERPRET_RUNTIME_ERROR) {
-        reportErrors(vm.core0.error);
+        reportErrors(vm.core0->error);
         returnCode = EX_SOFTWARE;
     } else if (result == INTERPRET_OK && !IS_NIL(compileErrors)) {
         reportErrors(compileErrors);

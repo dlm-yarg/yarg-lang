@@ -120,10 +120,10 @@ ObjPackedStorage* newPackedStorage(const ObjConcreteYargType* type) {
     return storage;
 }
 
-void markPackedStorage(ObjPackedStorage* storage) {
+void markPackedStorage(ObjPackedStorage* storage, bool doNotDelete) {
     for (size_t i = 0; i < storage->value_elements; i++) {
         if (storage->values[i] != NULL) {
-            markValue(*storage->values[i]);
+            markValueTree(storage->values[i], doNotDelete);
         }
     }
 }
@@ -335,8 +335,7 @@ Value createByteArrayAt(uint8_t* location, size_t length) {
     const ObjConcreteYargType* arrayType = newYargArrayTypeFromType(element, length);
 
     Value result = createPackedValueContainerAt(location, arrayType);
-    vm_object_owned(&arrayType->obj);
-    TR_EXIT(1);
+    TR_EXIT(2);
     return result;
 }
 

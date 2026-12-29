@@ -50,7 +50,7 @@ static void routineMutexLeave(ObjRoutine* routine) {
 }
 
 void initRoutine(ObjRoutine* routine) {
-    if (routine == &vm.core0) {
+    if (routine == vm.core0) {
         vm_mutex_init_fixed(&routine->lock, "vm.core0");
     } else if (routine == vm.core1) {
         vm_mutex_init_fixed(&routine->lock, "vm.core1");
@@ -430,31 +430,33 @@ ValueCell* frameSlot(ObjRoutine* routine, CallFrame* frame, size_t index) {
     return vc;
 }
 
-void markRoutine(ObjRoutine* routine) {
+void markRoutine(ObjRoutine *routine, bool doNotDelete) {
     routineMutexEnter(routine);
 
     for (int i = (int)(routineStackSizeNoLock(routine) - 1); i >= 0; i--) {
-        markValueCell(peekCell(routine, i));
+        markValueCellTree(peekCell(routine, i), doNotDelete);
     }
 
     for (int i = 0; i < routine->frameCount; i++) {
-        markObject((Obj*)routine->frames[i].closure);
+        markObjectTree((Obj*)routine->frames[i].closure, doNotDelete);
     }
 
-    for (ObjUpvalue* upvalue = routine->openUpvalues;
-        upvalue != NULL;
-        upvalue = upvalue->next) {
-        markObject((Obj*)upvalue);
+    for (ObjUpvalue* upvalue = routine->openUpvalues; upvalue != NULL; upvalue = upvalue->next) {
+        markObjectTree((Obj*)upvalue, doNotDelete);
     }
 
-    markDynamicObjArray(&routine->additionalSlicesArray);
-    markDynamicObjArray(&routine->runtimeErrors);
+    markDynamicObjArrayTree(&routine->additionalSlicesArray, doNotDelete);
+    markDynamicObjArrayTree(&routine->runtimeErrors, doNotDelete);
 
-    markObject((Obj*)routine->entryFunction);
-    markValue(routine->entryArg);
-    markValue(routine->result);
-    markValue(routine->error);
+    markObjectTree((Obj*)routine->entryFunction, doNotDelete);
+    markValueTree(&routine->entryArg, doNotDelete);
+    markValueTree(&routine->result, doNotDelete);
+    markValueTree(&routine->error, doNotDelete);
 
+//    printf("%p %d m%do%d\n", routine, routine->stackTopIndex, routine->obj.isMarked, routine->obj.isOwned);
+//    if (routine->stackTopIndex == 2 && is_obj_yargtype(routine->stk.elements[1].value.type))
+//        printf("%p %p m%do%d\n", routine, routine->stk.elements[1].value.as.obj, routine->stk.elements[1].value.as.obj->isMarked,
+//               routine->stk.elements[1].value.as.obj->isOwned);
     routineMutexLeave(routine);
 }
 

@@ -64,5 +64,4 @@ void vm_free(void* pointer) {
     vm_mutex_enter_blocking(heap_instance.mutex);
     heap_free(pointer);
     vm_mutex_exit(heap_instance.mutex);
-    return;
 }

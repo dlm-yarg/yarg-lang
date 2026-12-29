@@ -74,12 +74,12 @@ ObjParser* newParser(ObjRoutine* routine, ObjAst* ast, ObjScanner* scanner) {
     return parser;
 }
 
-void markParser(ObjParser* parser) {
-    markObject((Obj*)parser->ast);
-    markObject((Obj*)parser->prevExpr);
-    markObject((Obj*)parser->scanner);
-    markObject((Obj*)parser->context);
-    markDynamicObjArray(&parser->errors);
+void markParser(ObjParser* parser, bool doNotDelete) {
+    markObjectTree((Obj*)parser->ast, doNotDelete);
+    markObjectTree((Obj*)parser->prevExpr, doNotDelete);
+    markObjectTree((Obj*)parser->scanner, doNotDelete);
+    markObjectTree((Obj*)parser->context, doNotDelete);
+    markDynamicObjArrayTree(&parser->errors, doNotDelete);
 }
 
 void gc_freeParser(ObjParser* parser) {

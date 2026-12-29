@@ -18,6 +18,6 @@ bool keyValueStorePlace(const KeyValueStore *, ObjString const *key, ValueCell *
 bool keyValueStoreSet(KeyValueStore *, ObjString const *key, const ValueCell *);
 bool keyValueStoreSetValue(KeyValueStore *, ObjString const *key, Value const *);
 void keyValueStoreAddAll(KeyValueStore const *from, KeyValueStore *to);
-void keyValueStoreMark(KeyValueStore *);
+void keyValueStoreMark(KeyValueStore *, bool doNotDelete);
 
 #endif // !cyarg_keyvaluestore_h

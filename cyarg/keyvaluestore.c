@@ -23,7 +23,7 @@ typedef struct ValueCellStoreNode {
 } ValueCellStoreNode;
 
 static ValueCellStoreNode *kvsGet(KeyValueStore const *, char const *);
-static void markNode(ValueCellStoreNode *);
+static void markNode(ValueCellStoreNode *, bool doNotDelete);
 
 void keyValueStoreInit(KeyValueStore *kvs) {
     kvs->root = 0;
@@ -232,11 +232,13 @@ void keyValueStoreAddAll(KeyValueStore const *from, KeyValueStore *to) {
     }
 }
 
+static void keyValueStorePrintUnmarked(KeyValueStore *kvs);
+
 // Note this doesn’t visit nodes in sort order.
 // Nodes are investigated:
 // On the way in if they are leaf nodes
 // On the way back after both branches have been visited
-void keyValueStoreMark(KeyValueStore *kvs) {
+void keyValueStoreMark(KeyValueStore *kvs, bool doNotDelete) {
     ValueCellStoreNode *s = kvs->root;
     while (s != 0) { // going in to the leaves
         if (s->l != 0) {
@@ -247,7 +249,7 @@ void keyValueStoreMark(KeyValueStore *kvs) {
             s = s->r;
         } else {
             ValueCellStoreNode *t = s->t;
-            markNode(s); // leaf
+            markNode(s, doNotDelete); // leaf
             while (t != 0) { // going back toward root
                 if (t->p == 0 && t->r != 0) { // go right in to right branch
                     t->p = 1;
@@ -256,12 +258,13 @@ void keyValueStoreMark(KeyValueStore *kvs) {
                 } else {
                     s = t;
                     t = t->t;
-                    markNode(s);
+                    markNode(s, doNotDelete);
                 }
             }
             s = t;
         }
     }
+    keyValueStorePrintUnmarked(kvs);
 }
 
 ValueCellStoreNode *kvsGet(KeyValueStore const *kvs, char const *s) {
@@ -279,9 +282,37 @@ ValueCellStoreNode *kvsGet(KeyValueStore const *kvs, char const *s) {
     return n;
 }
 
-void markNode(ValueCellStoreNode *n) {
-    markObject((Obj*)n->key);
-    markValueCell(&n->cell);
+void markNode(ValueCellStoreNode *n, bool doNotDelete) {
+    markObjectTree((Obj*)n->key, doNotDelete);
+    markValueCellTree(&n->cell, doNotDelete);
+}
+
+void keyValueStorePrintUnmarked(KeyValueStore *kvs) {
+    ValueCellStoreNode *s = kvs->root;
+    while (s != 0) { // going in to the leaves
+        if (s->l != 0) {
+            s->p = 0;
+            s = s->l;
+        } else if (s->r != 0) {
+            s->p = 1;
+            s = s->r;
+        } else {
+            ValueCellStoreNode *t = s->t;
+            if (is_obj_yargtype(s->cell.value.type) && !s->cell.value.as.obj->isMarked) printf("UnmarkedL %s\n", s->key->chars);
+            while (t != 0) { // going back toward root
+                if (t->p == 0 && t->r != 0) { // go right in to right branch
+                    t->p = 1;
+                    t = t->r;
+                    break;
+                } else {
+                    s = t;
+                    t = t->t;
+                    if (is_obj_yargtype(s->cell.value.type) && !s->cell.value.as.obj->isMarked) printf("UnmarkedB %s\n", s->key->chars);
+                }
+            }
+            s = t;
+        }
+    }
 }
 
 #endif // defined CYARG_ORDERED_STRING_TREE

@@ -131,6 +131,7 @@ static bool readYargROMSourceBuiltin(ObjRoutine* routine, int argCount) {
         Value byteArrayValue = createByteArrayAt((uint8_t*)data, length);
         push(routine, byteArrayValue);
         vm_value_owned(&byteArrayValue);
+        printf("data %p routine %p byteArray %p %p\n", data, routine, byteArrayValue.as.obj, byteArrayValue.type);
     }
     else if (format_requested == 2) {
         const char* string = (const char*) data;
@@ -208,7 +209,7 @@ static bool loadBuiltin(ObjRoutine* routine, int argCount) {
         const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*) arg.type;
         uint8_t* buffer = (uint8_t*)container->loc;
         ObjFunction* function = loadPackageFromBuffer(routine, buffer, arrayType->cardinality);
-        Value functionVal = function ? FUNCTION_VAL(function) : NIL_VAL;
+        Value functionVal = function != 0 ? FUNCTION_VAL(function) : NIL_VAL;
         Value loadResult = resultPair(NIL_VAL, functionVal);
         push(routine, loadResult);
         vm_value_owned(&loadResult);
@@ -246,13 +247,12 @@ static bool loadBuiltin(ObjRoutine* routine, int argCount) {
     if (!IS_NIL(functionVal)) {
         ObjClosure* closure = newClosure(AS_FUNCTION(functionVal));
         setStructField(loadResult, 1, CLOSURE_VAL(closure));
-        vm_value_owned(&loadResult); // already owned?
-        vm_object_owned(&closure->obj);
+// todo - dlm sort out ownership        vm_object_owned(&closure->obj);
     }
 
     vm_value_owned(&functionVal); // generally functionVal is already owned by the collection so adding to GC will fail
 
-    TR_EXITR(-1, 0);
+    TR_EXITR(-2, 0);
     RS_EXIT(1);
     return true;
 }

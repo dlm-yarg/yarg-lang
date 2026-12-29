@@ -37,7 +37,7 @@
  |___|
    W
 *//*=============*//*
- R
+   R
  |---|---|
  |   |   | Empty
  |___|___|
@@ -108,6 +108,7 @@ typedef struct Mutex {
 _Static_assert(sizeof (SynchSem) >= sizeof (Sem) , "increase CYARG_SEM_SIZE");
 _Static_assert(sizeof (SynchList) >= sizeof (List) , "increase CYARG_LIST_SIZE");
 _Static_assert(sizeof (SynchMutex) >= sizeof (Mutex) , "increase CYARG_MUTEX_SIZE");
+_Static_assert(sizeof (SynchOneOf) >= sizeof (OneOf) , "increase CYARG_ONE_OF_SIZE");
 
 static void synchWaitEvent(void);
 static void synchSendEvent(void);
@@ -184,9 +185,11 @@ bool synchListTryPushBack(SynchList *sl, void const *item) {
     int read = atomic_load(&l->r);
     bool full = write == l->n && read == 0 || read == write + 1;
     if (!full) {
-        int next = write == l->n ? 0 : 1 + write;
+        if (write == l->n) {
+            write = 0 ;
+        }
         memcpy(&l->buffer[write * l->z], item, l->z);
-        atomic_store(&l->w, next);
+        atomic_store(&l->w, write + 1);
         synchSendEvent();
         return true;
     }

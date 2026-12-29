@@ -39,10 +39,10 @@ void gc_freeChannelObject(ObjChannelContainer* channel) {
     vm_mutex_deinit(&channel->lock);
 }
 
-void markChannel(ObjChannelContainer* channel) {
+void markChannel(ObjChannelContainer* channel, bool doNotDelete) {
     synchMutexLock(&channel->lock);
     for (void *i = synchListFront(&channel->list); i != 0; i = synchListNext(&channel->list, i)) {
-        markValue(*(Value *)i);
+        markValueTree((Value *)i, doNotDelete);
     }
     synchMutexUnlock(&channel->lock);
 }
