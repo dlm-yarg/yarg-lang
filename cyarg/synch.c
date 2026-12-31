@@ -16,6 +16,15 @@
 #include <unistd.h>
 #endif // CYARG_PTHREADS_SYNC
 
+#ifdef CYARG_PTHREADS_SYNC
+static int32_t save_and_disable_interrupts() {
+    return 0;
+}
+
+static void restore_interrupts_from_disabled(int32_t) {
+}
+#endif // CYARG_PTHREADS_SYNC
+
 /*
  State transitions for a list(length 3) - number pairs are wr, numbers in [] are the list buffer indexes
  push moves to the right, pop moves down (or up x5->x0)
@@ -406,6 +415,17 @@ void synchMutexUnlock(SynchMutex *sm) {
     bool wasLocked = atomic_compare_exchange_strong(&m->l, &expected, false);
     assert(wasLocked);
     synchSendEvent();
+}
+
+uint32_t synchMutexLockInterrupts(SynchMutex *sm) {
+    uint32_t is = save_and_disable_interrupts();
+    synchMutexLock(sm);
+    return is;
+}
+
+void synchMutexUnlockInterrupts(SynchMutex *sm, uint32_t interruptStatus) {
+    synchMutexUnlock(sm);
+    restore_interrupts_from_disabled(interruptStatus);
 }
 
 #ifdef CYARG_PICO_WFE_SEV_SYNC

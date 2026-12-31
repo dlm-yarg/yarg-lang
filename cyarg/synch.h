@@ -60,5 +60,7 @@ void synchMutexInit(SynchMutex *);
 void synchMutexLock(SynchMutex *);
 bool synchMutexTryLock(SynchMutex *); // returns false if the mutex is already locked
 void synchMutexUnlock(SynchMutex *);
+uint32_t synchMutexLockInterrupts(SynchMutex *); // returns interruptStatus
+void synchMutexUnlockInterrupts(SynchMutex *, uint32_t);
 
 #endif // !cyarg_synch_h
