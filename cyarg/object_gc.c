@@ -129,13 +129,6 @@ void gc_free(void* ptr) {
     heap_free(ptr);
 }
 
-static void markRoots() {
-    Obj* object = vm_objects.objects;
-    while (object != NULL) {
-        assert(!object->isMarked);
-        object = object->next;
-    }
-}
 
 static void checkRoots() {
     Obj* object = vm_objects.objects;
@@ -195,7 +188,7 @@ static void collectGarbage() {
         fatalVMError("heap invariants do not hold as gc starts");
     }
 
-    markRoots();
+    checkRoots();
     markVMRoots();
     traceReferences();
     vmRemoveUnmarkedRoots();

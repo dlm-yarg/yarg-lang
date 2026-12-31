@@ -16,7 +16,7 @@
 #include <unistd.h>
 #endif // CYARG_PTHREADS_SYNC
 
-#ifdef CYARG_PTHREADS_SYNC
+#ifndef CYARG_PICO_WFE_SEV_SYNC
 static int32_t save_and_disable_interrupts() {
     return 0;
 }
@@ -225,13 +225,19 @@ static bool synchListTryPushBackNoOverwrite(SynchList *sl, void const *item) {
     return !full;
 }
 
-void synchListPushBack(SynchList *sl, SynchMutex *mutex, void const *item) {
+void synchListPushBack(SynchList *sl, SynchMutex *mutex, uint32_t *interruptStatus, void const *item) {
     while (!synchListTryPushBackNoOverwrite(sl, item)) {
-        if (mutex != 0) {
+        if (interruptStatus != 0) {
+            synchMutexUnlockInterrupts(mutex, *interruptStatus);
+        } else if (mutex != 0) {
             synchMutexUnlock(mutex);
         }
+
         synchWaitEvent();
-        if (mutex != 0) {
+
+        if (interruptStatus != 0) {
+            *interruptStatus = synchMutexLockInterrupts(mutex);
+        } else if (mutex != 0) {
             synchMutexLock(mutex);
 
         }
@@ -277,14 +283,21 @@ bool synchListTryPushBack(SynchList *sl, void const *item) {
     return !full;
 }
 
-void synchListPopFront(SynchList *sl, SynchMutex *mutex, void *item) {
+void synchListPopFront(SynchList *sl, SynchMutex *mutex, uint32_t *interruptStatus, void *item) {
     while (!synchListTryPopFront(sl, item)) {
-        if (mutex != 0) {
+        if (interruptStatus != 0) {
+            synchMutexUnlockInterrupts(mutex, *interruptStatus);
+        } else if (mutex != 0) {
             synchMutexUnlock(mutex);
         }
+
         synchWaitEvent();
-        if (mutex != 0) {
+
+        if (interruptStatus != 0) {
+            *interruptStatus = synchMutexLockInterrupts(mutex);
+        } else if (mutex != 0) {
             synchMutexLock(mutex);
+
         }
     }
 }

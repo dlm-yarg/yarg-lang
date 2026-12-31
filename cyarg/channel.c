@@ -110,7 +110,7 @@ ObjString* channelToString(const ObjChannelContainer* channel) {
 
 void sendChannel(ObjChannelContainer* channel, Value data) {
     synchMutexLock(&channel->lock);
-    synchListPushBack(&channel->list, &channel->lock, &data);
+    synchListPushBack(&channel->list, &channel->lock, 0, &data);
     synchMutexUnlock(&channel->lock);
 }
 
@@ -125,7 +125,7 @@ Value collectFromChannel(ObjChannelContainer* channel) {
 Value receiveChannel(ObjChannelContainer* channel) {
     Value result;
     uint32_t is = synchMutexLockInterrupts(&channel->lock);
-    synchListPopFront(&channel->list, &channel->lock, &result);
+    synchListPopFront(&channel->list, &channel->lock, &is, &result);
     synchMutexUnlockInterrupts(&channel->lock, is);
     return result;
 }
