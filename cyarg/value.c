@@ -250,97 +250,49 @@ ObjString* concatenateStrings(ObjString* a, ObjString* b) {
     return result;
 }
 
-ObjString* doubleToString(double value) {
-    char buffer[32];
-    snprintf(buffer, sizeof(buffer), "%#g", value);
-    return copyString(buffer, (int)strlen(buffer));
+static int doubleToString(char *s, int n, double value) {
+    return snprintf(s, n, "%#g", value);
 }
 
-ObjString* i8ToString(int8_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(int8_t) + 2); // +1 for possible '-' sign, +1 for null terminator
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(int8_t) + 2, "%d", value);
-    return takeString(buffer, (int)strlen(buffer));
+static int i32ToString(char *s, int n, int32_t value) {
+    return snprintf(s, n, "%d", value);
 }
 
-ObjString* ui8ToString(uint8_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(uint8_t) + 1);
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(uint8_t) + 1, "%u", value);
-    return takeString(buffer, (int)strlen(buffer));
+static int ui32ToString(char *s, int n, uint32_t value) {
+    return snprintf(s, n, "%u", value);
 }
 
-ObjString* i16ToString(int16_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(int16_t) + 2);  // +1 for possible '-' sign, +1 for null terminator
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(int16_t) + 2, "%d", value);
-    return takeString(buffer, (int)strlen(buffer));
+static int i64ToString(char *s, int n, int64_t value) {
+    return snprintf(s, n, "%" PRId64, value);
 }
 
-ObjString* ui16ToString(uint16_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(uint16_t) + 1);
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(uint16_t) + 1, "%u", value);
-    return takeString(buffer, (int)strlen(buffer));
+static int ui64ToString(char *s, int n, uint64_t value) {
+    return snprintf(s, n, "%" PRIu64, value);
 }
 
-ObjString* i32ToString(int32_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(int32_t) + 2); // +1 for possible '-' sign, +1 for null terminator
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(int32_t) + 2, "%d", value);
-    return takeString(buffer, (int)strlen(buffer));
+static int addressToString(char *s, int n, uintptr_t value) {
+    return snprintf(s, n, "%p", (void*)value);
 }
 
-ObjString* ui32ToString(uint32_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(uint32_t) + 1);
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(uint32_t) + 1, "%u", value);
-    return takeString(buffer, (int)strlen(buffer));
-}
-
-ObjString* i64ToString(int64_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(int64_t) + 2); // +1 for possible '-' sign, +1 for null terminator
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(int64_t) + 2, "%" PRId64, value);
-    return takeString(buffer, (int)strlen(buffer));
-}
-
-ObjString* ui64ToString(uint64_t value) {
-    char* buffer = ALLOCATE(char, DECIMAL_DIGITS_BOUND(uint64_t) + 1);
-    snprintf(buffer, DECIMAL_DIGITS_BOUND(uint64_t) + 1, "%" PRIu64, value);
-    return takeString(buffer, (int)strlen(buffer));
-}
-
-ObjString* addressToString(uintptr_t value) {
-    char* buffer = ALLOCATE(char, 18 + 1);
-    snprintf(buffer, 18 + 1, "%p", (void*)value);
-    return takeString(buffer, (int)strlen(buffer));
-}
-
-static ObjString* arrayToString(Value arrayVal) {
-    TR_ENTRY;
+static int arrayToString(char *s, int n, Value arrayVal) {
     const ObjConcreteYargTypeArray* arrayType = (const ObjConcreteYargTypeArray*)arrayVal.type;
 
-    char buffer[1024];
-    ObjString* typeStr = valueToString(YARGTYPE_VAL(arrayType));
-    snprintf(buffer, sizeof(buffer), "%s:[", typeStr->chars);
-    vm_object_owned(&typeStr->obj);
+    int l = snprintValue(s, n, &YARGTYPE_VAL(arrayType));
+    l += snprintf(s + l, n - l, ":[");
 
-    size_t cursor = strlen(buffer);
     for (int i = 0; i < arrayType->cardinality; i++) {
         Value element = arrayElement(arrayVal, i);
-        ObjString* candidate = valueToString(element);
-        vm_value_owned(&element);
-        snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s", candidate->chars);
-        vm_object_owned(&candidate->obj);
+        l += snprintValue(s + l, n - l, &element);
 
-        cursor = strlen(buffer);
         if (i < arrayType->cardinality - 1) {
-            snprintf(buffer + cursor, sizeof(buffer) - cursor, ", ");
-            cursor = strlen(buffer);
+            l += snprintf(s + l, n - l, ", ");
         }
     }
-    snprintf(buffer + cursor, sizeof(buffer) - cursor, "]");
-    ObjString *s = copyString(buffer, (int)strlen(buffer));
-    TR_EXITR(0, 1);
-    return s;
+    l += snprintf(s + l, n - l, "]");
+    return l;
 }
 
-static ObjString* pointerToString(Value ptrVal) {
-    TR_ENTRY;
+static int pointerToString(char *s, int n, Value ptrVal) {
     const ObjConcreteYargTypePointer* ptrType = (const ObjConcreteYargTypePointer*)ptrVal.type;
     const ObjPackedContainer* ptr = AS_PACKEDCONTAINER(ptrVal);
 
@@ -351,93 +303,77 @@ static ObjString* pointerToString(Value ptrVal) {
     string_length += DECIMAL_DIGITS_BOUND(uintptr_t) + 4; // "<*%s:%p>"
 
     char* chars = ALLOCATE(char, string_length + 1);
-    snprintf(chars, string_length + 1, "<*%s:%p>", targetTypeStr->chars, ptr->loc);
+    int l = snprintf(chars, string_length + 1, "<*%s:%p>", targetTypeStr->chars, ptr->loc);
 
-    ObjString* result = takeString(chars, (int) strlen(chars));
-    vm_object_owned(&targetTypeStr->obj);
-    TR_EXITR(0, 1);
-    return result;
+    return l;
 }
 
-static ObjString* structToString(Value stVal) {
-    TR_ENTRY;
+static int structToString(char *s, int n, Value stVal) {
     const ObjConcreteYargTypeStruct* structType = (const ObjConcreteYargTypeStruct*)stVal.type;
-    char buffer[1024];
-    snprintf(buffer, sizeof(buffer), "struct{|%zu:%zu|", structType->field_count, structType->storage_size);
-    size_t cursor = strlen(buffer);
+    int l = snprintf(s, n, "struct{|%zu:%zu|", structType->field_count, structType->storage_size);
     for (size_t i = 0; i < structType->field_count; i++) {
         Value f = structField(stVal, i);
         ObjString* fieldStr = valueToString(f);
         vm_value_owned(&f);
 
         if (i == structType->field_count - 1) {
-            snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s ", fieldStr->chars);
+            l += snprintf(s + l, n - l, "%s ", fieldStr->chars);
         } else {
-        snprintf(buffer + cursor, sizeof(buffer) - cursor, "%s; ", fieldStr->chars);
+        l += snprintf(s + l, n - l, "%s; ", fieldStr->chars);
         }
-        cursor = strlen(buffer);
-        vm_object_owned(&fieldStr->obj);
     }
-    TR_EXIT(0);
-    snprintf(buffer + cursor, sizeof(buffer) - cursor, "}");
-    ObjString *s = copyString(buffer, (int)strlen(buffer));
-    TR_EXITR(0, 1);
-    return s;
+    l += snprintf(s + l, n - l, "}");
+    return l;
 }
 
 int snprintValue(char *s, int n, Value const *v) {
-#warning "do"
-    return 0;
+    int l;
+    if (is_nil(*v)) {
+        l = snprintf(s, n, "nil");
+    } else if (v->type == &yargTypes.implementation_obj) {
+        l = snprintObj(s, n, v->as.obj);
+    } else {
+        switch (v->type->yt) {
+        case TypeBool:     l = snprintf(s, n, AS_BOOL(*v) ? "true" : "false"); break;
+        case TypeDouble:   l = doubleToString(s, n, AS_DOUBLE(*v)); break;
+        case TypeInt8:     l = i32ToString(s, n, AS_I8(*v)); break;
+        case TypeUint8:    l = ui32ToString(s, n, AS_UI8(*v)); break;
+        case TypeInt16:    l = i32ToString(s, n, AS_I16(*v)); break;
+        case TypeUint16:   l = ui32ToString(s, n, AS_UI16(*v)); break;
+        case TypeInt32:    l = i32ToString(s, n, AS_I32(*v)); break;
+        case TypeUint32:   l = ui32ToString(s, n, AS_UI32(*v)); break;
+        case TypeInt64:    l = i64ToString(s, n, AS_I64((*v))); break;
+        case TypeUint64:   l = ui64ToString(s, n, AS_UI64(*v)); break;
+        case TypeAddress:  l = addressToString(s, n, AS_ADDRESS(*v)); break;
+        case TypeArray:    l = arrayToString(s, n, *v); break;
+        case TypeStruct:   l = structToString(s, n, *v); break;
+        case TypeYargType: l = snprintObj(s, n, v->as.obj); break;
+        case TypePointer:  l = pointerToString(s, n, *v); break;
+        case TypeInt: {
+            char const *is = int_to_s(AS_INT(*v), s, n);
+            l = (int)strlen(is);
+            memmove(s, is, l + 1);
+        }
+            break;
+        case TypeMap:
+        case TypeString:
+        case TypeRoutine:
+        case TypeClass:
+        case TypeInstance:
+        case TypeFunction:
+        case TypeChannel:
+        case TypeSyncGroup: l = snprintObj(s, n, v->as.obj); break;
+        default:            l = 0; s[0] = 0; break;
+        }
+    }
+
+    return l;
 }
 
 ObjString* valueToString(Value value) {
-    TR_ENTRY;
-    ObjString *s;
-    if (is_nil(value)) {
-        s = copyString("nil", 3);
-    } else if (value.type == &yargTypes.implementation_obj) {
-        // implementation object
-        s = objectToString(value.as.obj);
-    } else {
-        switch (value.type->yt) {
-            case TypeBool:     s = copyString(AS_BOOL(value) ? "true" : "false", AS_BOOL(value) ? 4 : 5); break;
-            case TypeDouble:   s = doubleToString(AS_DOUBLE(value)); break;
-            case TypeInt8:     s = i8ToString(AS_I8(value)); break;
-            case TypeUint8:    s = ui8ToString(AS_UI8(value)); break;
-            case TypeInt16:    s = i16ToString(AS_I16(value)); break;
-            case TypeUint16:   s = ui16ToString(AS_UI16(value)); break;
-            case TypeInt32:    s = i32ToString(AS_I32(value)); break;
-            case TypeUint32:   s = ui32ToString(AS_UI32(value)); break;
-            case TypeInt64:    s = i64ToString(AS_I64(value)); break;
-            case TypeUint64:   s = ui64ToString(AS_UI64(value)); break;
-            case TypeAddress:  s = addressToString(AS_ADDRESS(value)); break;
-            case TypeArray:    s = arrayToString(value); break;
-            case TypeStruct:   s = structToString(value); break;
-            case TypeYargType: s = objectToString(value.as.obj); break;
-            case TypePointer:  s = pointerToString(value); break;
-            case TypeInt:
-                if (IS_BIG_INT(value)) {
-                    s = objectToString((Obj *)AS_BIG_SMALL_INT(value).objInt_);
-                } else {
-                    char sb[INT_STRLEN_FOR_INT2];
-                    Int *int_ = (Int *)&AS_BIG_SMALL_INT(value).i_;
-                    char const* cstring = int_to_s(int_, sb, INT_STRLEN_FOR_INT2);
-                    s = copyString(cstring, (int)strlen(cstring));
-                }
-                break;
-            case TypeMap:       s = objectToString(value.as.obj); break;
-            case TypeString:    s = objectToString(value.as.obj); break;
-            case TypeRoutine:   s = routineToString(value); break;
-            case TypeClass:     s = objectToString(value.as.obj); break;
-            case TypeInstance:  s = objectToString(value.as.obj); break;
-            case TypeFunction:  s = objectToString(value.as.obj); break;
-            case TypeChannel:   s = objectToString(value.as.obj); break;
-            case TypeSyncGroup: s = objectToString(value.as.obj); break;
-            default:            s = 0; break;
-        }
-    }
-    TR_EXITR(0, 1);
-    return s;
+    char s[512];
+    int l = snprintValue(s, 512, &value);
+    return copyString(s, l);
 }
 
 bool valuesEqual(Value a, Value b) {
