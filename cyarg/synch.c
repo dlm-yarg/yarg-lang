@@ -17,72 +17,95 @@
 #endif // CYARG_PTHREADS_SYNC
 
 /*
-   R
- |---|
- |   | Empty
- |___|
-   W
-       R
- |---|
- |   | Empty
- |___|
-       W
-   R
- |---|
- |   | One item/Full
- |___|
-       W
-       R
- |---|
- |   | One item/Full
- |___|
-   W
-*//*=============*//*
-   R
- |---|---|
- |   |   | Empty
- |___|___|
-   W
-       R
- |---|---|
- |   |   | Empty
- |___|___|
-       W
-           R
- |---|---|
- |   |   | Empty
- |___|___|
-           W
-   R
- |---|---|
- |   |   | One item
- |___|___|
-       W
-       R
- |---|---|
- |   |   | One item
- |___|___|
-           W
-           R
- |---|---|
- |   |   | One item
- |___|___|
-   W
-   R
- |---|---|
- |   |   | Full
- |___|___|
-           W
-       R
- |---|---|
- |   |   | Full
- |___|___|
-   W
-           R
- |---|---|
- |   |   | Full
- |___|___|
-       W
+ State transitions for a list(length 3) - number pairs are wr, numbers in [] are the list buffer indexes
+ push moves to the right, pop moves down (or up x5->x0)
+
+ 00 10  20   30                60    70    80
+ [] [0] [01] [012]             []    [0]   [01]
+
+    11  21   31    41                71    81
+    []  [1]  [12]  [120]             []    [1]
+
+        22   32    42    52                82
+        []   [2]   [20]  [201]             []
+
+             33    43    53    63
+             []    [0]   [01]  [012]
+
+                   44    54    64    74
+                   []    [1]   [12]  [120]
+
+                         55    65    75    85
+                         []    [2]   [20]  [201]
+
+Enumerated states for a list(length 3) showing the next states and buffer index for writes(push) and reads(pop)
+     Write Read
+ 00  10 0  xx
+ 10  20 1  11 0
+ 20  30 2  21 0
+ 30  xx    31 0
+
+ 60  10 0  xx
+ 70  20 1  71 0
+ 80  30 2  81 0
+
+ 11  21 1  xx
+ 21  31 2  22 1
+ 31  41 0  32 1
+ 41  xx    42 1
+
+ 71  21 1  xx
+ 81  31 2  82 1
+
+ 22  32 2  xx
+ 32  42 0  33 2
+ 42  52 1  43 2
+ 52  xx    53 2
+
+ 82  32 2  xx
+
+ 33  43 0  xx
+ 43  53 1  44 0
+ 53  63 2  54 0
+ 63  xx    64 0
+
+ 44  54 1  xx
+ 54  64 2  55 1
+ 64  74 0  65 1
+ 74  xx    75 1
+
+ 55  65 2  xx
+ 65  75 0  60 2
+ 75  85 1  70 2
+ 85  xx    80 2
+
+
+ State transitions for a list(length 2) - number pairs are wr, numbers in [] are the list buffer indexes
+ push moves to the right, pop moves down (or up 43->40, 53->50)
+
+ 00 10  20         40   50
+ [] [0] [01]       []   [0]
+
+    11  21   31         51
+    []  [1]  [10]       []
+
+        22   32    42
+        []   [0]   [01]
+
+             33    43    53
+             []    [1]   [10]
+
+
+ State transitions for a list(length 1) - number pairs are wr, numbers in [] are the list buffer indexes
+ push moves to the right, pop moves down (or up 21->20)
+
+ 00 10  20
+ [] [0] []
+
+    11  21
+    []  [0]
+
+
 */
 
 typedef struct Sem {
