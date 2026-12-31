@@ -4,10 +4,10 @@ var chan1 = make_channel(4);
 var p1 = uint32(0);
 // the following two are needed as poke creates an ObjPointer which is illegal in interrupts
 var timer_intr = @x0056034; // timer.intr, uint32(REG_ALIAS_SET_BITS)
-var timer_alarm0 = 0x40054010; // timer.alarm[0]
-var timer_alarm1 = 0x40054014; // timer.alarm[1]
+var timer_alarm0 = @x40054010; // timer.alarm[0]
+var timer_alarm1 = @x40054014; // timer.alarm[1]
 fun handler1() {
-    print share(chan1, p1);
+    share(chan1, p1);
     p1 = 1 + p1;
 //    poke timer.intr, uint32(REG_ALIAS_SET_BITS), 1 << 0;
 //    poke timer.alarm[0], uint32(99);
@@ -60,6 +60,6 @@ while (x < 20) {
 }
 
 irq_remove_handler(0, handler_address1);
-//irq_remove_handler(1, handler_address2);
+irq_remove_handler(1, handler_address2);
 
 print test_sync();

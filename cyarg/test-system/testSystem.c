@@ -100,10 +100,10 @@ typedef struct TestSystem
     int mainAndSecondaryPri_;
 
     sem_t *mainSync_;
-    sem_t *secondarySync_; // todo TBI
+    sem_t *secondarySync_;
 
     pthread_t mainThread;
-    pthread_t secondaryThread; // todo TBI
+    pthread_t secondaryThread;
 
     TsExpected expected_;
     TsMemory memory_;
@@ -443,10 +443,9 @@ void *simulateInterruptPriority(void *interruptThreadV) // thread entry
             assert(pthread_mutex_unlock(&priorityThread->mutex_) == 0);
             continue;
         case TsitRunning1:
-            // execute all handlers in priority order for the triggered interrupt
+            // execute all handlers in priority order for the triggered interrupt priority
             break;
-        case TsitRunningSync:
-            // execute all handlers in priority order for each triggered interrupt
+            // execute all handlers in priority order for every triggered interrupt priority
             break;
         case TsitKilled:
             priorityThread->state_ = TsitDead;

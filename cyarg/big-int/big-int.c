@@ -890,33 +890,3 @@ void int_make_random(Int *i)
         ih[i->d_] = 0u;
     }
 }
-
-void int_print(Int const *i)
-{
-    char s[INT_STRLEN_FOR_INT254];
-    const char *out = int_to_s(i, s, INT_STRLEN_FOR_INT254);
-    printf("%s", out);
-}
-
-void int_for_bc(Int const *a)
-{
-    int i = 0;
-    if (a->neg_)
-    {
-        printf("(-");
-    }
-    uint16_t const *const ah = (uint16_t const *) a->w_;
-    for (; i < a->d_ - 1; i++)
-    {
-        printf("(%d+65536*", ah[i]);
-    }
-    printf("%d", ah[i]);
-    for (i = 0; i < a->d_ - 1; i++)
-    {
-        printf(")");
-    }
-    if (a->neg_)
-    {
-        printf(")");
-    }
-}

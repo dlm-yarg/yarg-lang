@@ -247,12 +247,13 @@ static bool loadBuiltin(ObjRoutine* routine, int argCount) {
     if (!IS_NIL(functionVal)) {
         ObjClosure* closure = newClosure(AS_FUNCTION(functionVal));
         setStructField(loadResult, 1, CLOSURE_VAL(closure));
-// todo - dlm sort out ownership        vm_object_owned(&closure->obj);
+        // todo - dlm sort out ownership
+        vm_object_owned(&closure->obj);
     }
 
     vm_value_owned(&functionVal); // generally functionVal is already owned by the collection so adding to GC will fail
 
-    TR_EXITR(-2, 0);
+    TR_EXITR(-4, 0);
     RS_EXIT(1);
     return true;
 }
@@ -330,7 +331,7 @@ static bool shareChannelBuiltin(ObjRoutine* routine, int argCount) {
     if (argCount != 2) {
         runtimeError(routine, "Expected 2 arguments, got %d.", argCount);
         TR_EXIT(0);
-        RS_EXIT(0);
+        RS_EXIT(-_rs_entry_);
         return false;
     }
 
@@ -340,7 +341,7 @@ static bool shareChannelBuiltin(ObjRoutine* routine, int argCount) {
     if (!IS_CHANNEL(channelVal)) {
         runtimeError(routine, "Argument must be a channel.");
         TR_EXIT(0);
-        RS_EXIT(0);
+        RS_EXIT(-_rs_entry_);
         return false;
     }
 

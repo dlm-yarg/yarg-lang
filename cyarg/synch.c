@@ -11,6 +11,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include <assert.h>
+#include <stdio.h>
 #ifdef CYARG_PTHREADS_SYNC
 #include <unistd.h>
 #endif // CYARG_PTHREADS_SYNC
@@ -67,16 +68,16 @@
  |   |   | One item
  |___|___|
    W
-           R
- |---|---|
- |   |   | Full
- |___|___|
-   W
    R
  |---|---|
  |   |   | Full
  |___|___|
            W
+       R
+ |---|---|
+ |   |   | Full
+ |___|___|
+   W
            R
  |---|---|
  |   |   | Full
@@ -89,8 +90,8 @@ typedef struct Sem {
 } Sem;
 
 typedef struct List {
-    atomic_int r;
-    atomic_int w;
+    atomic_int r; // 0..2n-1
+    atomic_int w; // 0..3n-1
     int n;
     int z;
     char *buffer;
@@ -166,8 +167,37 @@ void synchListDestroy(SynchList *sl) {
     l->buffer = vm_reallocate(l->buffer, 0);
 }
 
+static bool synchListTryPushBackNoOverwrite(SynchList *sl, void const *item) {
+    List *l = (List *)sl;
+    int write = atomic_load(&l->w);
+    int read = atomic_load(&l->r);
+    assert(read <= write);
+    int contains = write - read;
+    bool full = contains == l->n;
+int nnn = write;
+    if (!full) {
+        int next, writeI;
+        if (contains > l->n) {
+            next = write + 1 - l->n - l->n;
+            writeI = write - l->n - l->n;
+        } else {
+            next = write + 1;
+            writeI = write;
+            if (writeI >= l->n) writeI -= l->n;
+            if (writeI >= l->n) writeI -= l->n;
+        }
+        memcpy(&l->buffer[writeI * l->z], item, l->z);
+        atomic_store(&l->w, next);
+        synchSendEvent();
+nnn=next;
+    }
+
+printf("W%s %d%d->%d%d\n", full?"true":"false", read, write, read, nnn);
+    return !full;
+}
+
 void synchListPushBack(SynchList *sl, SynchMutex *mutex, void const *item) {
-    while (!synchListTryPushBack(sl, item)) {
+    while (!synchListTryPushBackNoOverwrite(sl, item)) {
         if (mutex != 0) {
             synchMutexUnlock(mutex);
         }
@@ -179,22 +209,45 @@ void synchListPushBack(SynchList *sl, SynchMutex *mutex, void const *item) {
     }
 }
 
+// overwrite the oldest item -- needs to be called within a critical section as it alters the read pointer
 bool synchListTryPushBack(SynchList *sl, void const *item) {
+Value *ii = (void *)item;
     List *l = (List *)sl;
     int write = atomic_load(&l->w);
     int read = atomic_load(&l->r);
-    bool full = write == l->n && read == 0 || read == write + 1;
-    if (!full) {
-        if (write == l->n) {
-            write = 0 ;
+    assert(read <= write);
+
+    int updatedRead;
+    bool full = write - read == l->n;
+    if (full) {
+        if (read == l->n + l->n - 1) {
+            updatedRead = 0;
+        } else {
+            updatedRead = read + 1;
         }
-        memcpy(&l->buffer[write * l->z], item, l->z);
-        atomic_store(&l->w, write + 1);
-        synchSendEvent();
-        return true;
+    } else {
+        updatedRead = read;
+    }
+    atomic_store(&l->r, updatedRead);
+
+    int contains = write - updatedRead;
+    int next, writeI;
+    if (contains > l->n) {
+        next = write + 1 - l->n - l->n;
+        writeI = write - l->n - l->n;
+    } else {
+        next = write + 1;
+        writeI = write;
+        if (writeI >= l->n) writeI -= l->n;
+        if (writeI >= l->n) writeI -= l->n;
     }
 
-    return false;
+    memcpy(&l->buffer[writeI * l->z], item, l->z);
+    atomic_store(&l->w, next);
+    synchSendEvent();
+
+printf("O%s %d%d->%d%d\n", full?"true":"false", read, write, updatedRead, next);
+    return !full;
 }
 
 void synchListPopFront(SynchList *sl, SynchMutex *mutex, void *item) {
@@ -211,56 +264,71 @@ void synchListPopFront(SynchList *sl, SynchMutex *mutex, void *item) {
 
 bool synchListTryPopFront(SynchList *sl, void *item) {
     List *l = (List *)sl;
+    int write = atomic_load(&l->w);
     int read = atomic_load(&l->r);
-    if (read == atomic_load(&l->w)) {
+    assert(read <= write);
+
+    if (read == write || read + l->n + l->n == write) {
+printf("Rfalse %d%d->%d%d\n", read, write, read, write);
         return false;
     }
-    int next;
-    if (read == l->n) {
-        read = 0;
+
+    int next, readI;
+    if (read == l->n + l->n - 1) {
         next = 0;
     } else {
         next = read + 1;
     }
-    memcpy(item, &l->buffer[read * l->z], l->z);
+    if (read >= l->n) {
+        readI = read - l->n;
+    } else {
+        readI = read;
+    }
+    memcpy(item, &l->buffer[readI * l->z], l->z);
     atomic_store(&l->r, next);
     synchSendEvent();
 
+printf("Rtrue %d%d->%d%d\n", read, write, next, write);
     return true;
 }
 
+static int lastRead = -1;
+static int lastWrite = -1;
 void *synchListFront(SynchList const *sl) {
     List *l = (List *)sl;
-    int read = atomic_load(&l->r);
     int write = atomic_load(&l->w);
-    if (read == write) {
-        // empty
+    int read = atomic_load(&l->r);
+    assert(read <= write);
+
+    if (read == write || read + l->n + l->n == write) {
         return 0;
     }
-    if (read == l->n) {
-        read = 0;
+
+    int readI;
+    if (read >= l->n) {
+        readI = read - l->n;
+    } else {
+        readI = read;
     }
-    return &l->buffer[read * l->z];
+    return &l->buffer[readI * l->z];
 }
 
 void *synchListNext(SynchList const *sl, void const *previous) {
     List *l = (List *)sl;
-    int read = 1 + (int)(((char *)previous - l->buffer) / l->z);
-    if (read == l->n) {
-        read = 0;
+    int lastRead = (int)(((char *)previous - l->buffer) / l->z); // as arrayindex
+    int readI;
+    if (lastRead == l->n - 1) {
+        readI = 0;
+    } else {
+        readI = lastRead + 1;
     }
-    int write = atomic_load(&l->w);
-    if (write == l->n) {
-        write = 0;
-    }
-
-    if (read == write) {
+    int writeI = atomic_load(&l->w);
+    if (writeI >= l->n) writeI -= l->n;
+    if (writeI >= l->n) writeI -= l->n;
+    if (readI == writeI) {
         return 0;
     }
-    if (read == l->n) {
-        read = 0;
-    }
-    return &l->buffer[read * l->z];
+    return &l->buffer[readI * l->z];
 }
 
 void synchOneOfInit(SynchOneOf *soo, int numberOfLists, SynchList **synchLists) {

@@ -44,9 +44,9 @@ void synchSemSignal(SynchSem *);
 
 void synchListInit(SynchList *, int nItems, int itemSize);
 void synchListDestroy(SynchList *);
-void synchListPushBack(SynchList *, SynchMutex *, void const *item); // mutex is optional - it is unlocaked while waiting and locked before return
-bool synchListTryPushBack(SynchList *, void const *item); // returns false if the list is full
-void synchListPopFront(SynchList *, SynchMutex *, void *item); // mutex is optional - it is unlocaked while waiting and locked before return
+void synchListPushBack(SynchList *, SynchMutex *, void const *item); // mutex is optional - it is unlocked while waiting and locked before return
+bool synchListTryPushBack(SynchList *, void const *item); // returns false if the list is full - mutex should be held if overwriting
+void synchListPopFront(SynchList *, SynchMutex *, void *item); // mutex is optional - it is unlocked while waiting and locked before return
 bool synchListTryPopFront(SynchList *, void *item); // returns false if the list is empty
 // iterators -- not protected so can race if push or pop during iteration
 void *synchListFront(SynchList const *);

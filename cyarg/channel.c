@@ -16,7 +16,7 @@
 
 typedef struct ObjChannelContainer {
     Obj obj;
-    vm_mutex lock; // todo optimise read and write locks
+    vm_mutex lock; // the lock is not neede except for send overwrite behavior or if there are multiple readers or multiple writers
     SynchList list;
 } ObjChannelContainer;
 
@@ -119,6 +119,6 @@ Value peekChannel(ObjChannelContainer* channel) {
 }
 
 SynchList *channelBorrow(ObjChannelContainer* channel) {
-    // todo mark as borrowed so that receives return errors?
+    // todo mark channel as borrowed so that receive(channel) returns an error?
     return &channel->list;
 }

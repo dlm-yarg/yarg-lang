@@ -12,6 +12,7 @@
 #include "object_gc.h"
 #include "routine.h"
 #include "yargobject.h"
+#include "debug.h"
 
 enum { PACKAGE_OK = 0, PACKAGE_DATAERR = 65, PACKAGE_PROTOCOL = 71, PACKAGE_SOFTWARE = 70 };
 
@@ -86,7 +87,8 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
     for (int i = 0; i < h->numChunks_; i++) {
         functions[i] = newFunction();
         push(routine, FUNCTION_VAL(functions[i]));
-// todo dlm sort out ownership        vm_object_owned(&functions[i]->obj);
+        // todo dlm sort out ownership
+        vm_object_owned(&functions[i]->obj);
     }
 
     uint8_t const *startOfCode = next;
@@ -167,7 +169,7 @@ ObjFunction *loadPackageFromBuffer(ObjRoutine* routine, uint8_t* buffer, size_t 
                 memcpy(loadedInt, thisInt, sizeof (Int) + loadedInt->m_ * sizeof (uint16_t)); // should be able to shallow copy
                 appendToDynamicValueArray(&currentFunction->chunk.constants, value);
                 vm_value_owned(&value);
-                DP(printf(":"); int_print(thisInt));
+                DP(printf(":"); printValue(value));
                 break;
             }
             case PACK_CONST_TYPE_D: {
@@ -219,7 +221,7 @@ exit:
     DP(printf("chunks__:%u\nints__:%u\nstrings__:%u\ncode__:%u\nlines__:%u\nnames__:%u\nend__:%u\n", chunks__, ints__, strings__, code__, lines__, names__, end__));
 
     if (r == PACKAGE_OK) {
-        TR_EXITR(-2, 0);
+        TR_EXITR(-6, 0);
         RS_EXIT(1);
         return currentFunction;
     } else {

@@ -72,7 +72,7 @@ typedef struct ClassCompiler {
 } ClassCompiler;
 
 static struct ObjCompiler* current = NULL; // todo - not a global!
-static ClassCompiler* currentClass = NULL;
+static ClassCompiler* currentClass = NULL; // ditto?
 
 static void initCompiler(ObjCompiler* compiler, FunctionType type, ObjString* name, ObjRoutine* routine) {
     RS_ENTRY;
@@ -106,7 +106,7 @@ static void initCompiler(ObjCompiler* compiler, FunctionType type, ObjString* na
     } else {
         local->name = vm.emptyString;
     }
-    TR_EXITR(-1, 0);
+    TR_EXITR(-4, 0);
     RS_EXIT(0);
 }
 
@@ -1381,16 +1381,11 @@ Value compile(ObjRoutine* routine) {
     TR_ENTRY;
     Value source = peek(routine, 0);
     ObjScanner* scanner = newScanner(AS_STRING(source));
-    push(routine, IMPL_OBJ_VAL((Obj*)scanner));
-    vm_object_owned((Obj *)scanner);
 
     ObjAst* ast = newObjAst();
-    push(routine, IMPL_OBJ_VAL((Obj*)ast));
-    vm_object_owned(&ast->obj);
 
     ObjParser* parser = newParser(routine, ast, scanner);
     push(routine, IMPL_OBJ_VAL((Obj*)parser));
-    vm_object_owned((Obj *)parser);
 
     ObjCompiler *compiler = ALLOCATE_OBJ(ObjCompiler, OBJ_COMPILER);
     initCompiler(compiler, TYPE_SCRIPT, NULL, routine);
@@ -1401,11 +1396,9 @@ Value compile(ObjRoutine* routine) {
     }
 
     Value errors = duplicateAsValueArray(&compiler->errors);
-    push(routine, errors);
-    vm_value_owned(&errors);
 
     ObjFunction* function = endCompiler();
-    push(routine, FUNCTION_VAL(function));
+    pop1(routine); // parser
 
     Value result = allocValueStructPair("errors", "result");
     push(routine, result);
@@ -1422,11 +1415,14 @@ Value compile(ObjRoutine* routine) {
         setStructField(result, 1, FUNCTION_VAL(function));
     }
 
-    popNBehindTop(routine, 5); // function, errors, parser, ast, scanner
+    vm_object_owned((Obj *)scanner);
+    vm_object_owned(&ast->obj);
+    vm_object_owned((Obj *)parser);
+    vm_object_owned(&function->obj);
+    vm_object_owned(&compiler->obj);
 
     TR_EXITR(-1, 0);
     RS_EXIT(1);
-    vm_object_owned(&compiler->obj);
     return result;
 }
 

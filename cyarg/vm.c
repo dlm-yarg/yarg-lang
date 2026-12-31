@@ -237,7 +237,7 @@ void freeVM(void) {
     gc_own_object(&vm.thisString->obj);
     gc_own_object(&vm.superString->obj);
     gc_own_object(&vm.emptyString->obj);
-    gc_own_object(&vm.libraryPath->obj);
+    gc_own_object((Obj *)vm.libraryPath);
 
     undefineNative("clock");
     undefineNative("c_clock_get_hz");
@@ -711,7 +711,6 @@ Value op_len(ObjRoutine* context) {
     
     Value result;
     allocateIntValueFromCuint64(&result, length);
-// todo owned here is wrong
     return result;
 }
 
@@ -1641,7 +1640,7 @@ InterpretResult run(ObjRoutine* routine) {
             }
         }
         gc_objects_now();
-        TR_EXITR(-5, 0);
+        TR_EXITR(-15, 0);
     }
     TR_EXIT(0);
 

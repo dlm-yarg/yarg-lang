@@ -215,7 +215,7 @@ static void collectGarbage() {
     atomic_store(&collectGarbageCollecting, false);
 }
 
-void printObjects() { // todo - not much use as fprintObj() needs vm_objects.mutex
+void printObjects() {
     PRINTERR("=== Objects ===\n");
     Obj* object = vm_objects.objects;
     size_t count = 0;
