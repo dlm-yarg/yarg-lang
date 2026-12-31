@@ -174,7 +174,6 @@ static bool synchListTryPushBackNoOverwrite(SynchList *sl, void const *item) {
     assert(read <= write);
     int contains = write - read;
     bool full = contains == l->n;
-int nnn = write;
     if (!full) {
         int next, writeI;
         if (contains > l->n) {
@@ -189,10 +188,8 @@ int nnn = write;
         memcpy(&l->buffer[writeI * l->z], item, l->z);
         atomic_store(&l->w, next);
         synchSendEvent();
-nnn=next;
     }
 
-printf("W%s %d%d->%d%d\n", full?"true":"false", read, write, read, nnn);
     return !full;
 }
 
@@ -211,7 +208,6 @@ void synchListPushBack(SynchList *sl, SynchMutex *mutex, void const *item) {
 
 // overwrite the oldest item -- needs to be called within a critical section as it alters the read pointer
 bool synchListTryPushBack(SynchList *sl, void const *item) {
-Value *ii = (void *)item;
     List *l = (List *)sl;
     int write = atomic_load(&l->w);
     int read = atomic_load(&l->r);
@@ -246,7 +242,6 @@ Value *ii = (void *)item;
     atomic_store(&l->w, next);
     synchSendEvent();
 
-printf("O%s %d%d->%d%d\n", full?"true":"false", read, write, updatedRead, next);
     return !full;
 }
 
@@ -268,32 +263,26 @@ bool synchListTryPopFront(SynchList *sl, void *item) {
     int read = atomic_load(&l->r);
     assert(read <= write);
 
-    if (read == write || read + l->n + l->n == write) {
-printf("Rfalse %d%d->%d%d\n", read, write, read, write);
-        return false;
+    bool empty = read == write || read + l->n + l->n == write;
+    if (!empty) {
+        int next, readI;
+        if (read == l->n + l->n - 1) {
+            next = 0;
+        } else {
+            next = read + 1;
+        }
+        if (read >= l->n) {
+            readI = read - l->n;
+        } else {
+            readI = read;
+        }
+        memcpy(item, &l->buffer[readI * l->z], l->z);
+        atomic_store(&l->r, next);
+        synchSendEvent();
     }
-
-    int next, readI;
-    if (read == l->n + l->n - 1) {
-        next = 0;
-    } else {
-        next = read + 1;
-    }
-    if (read >= l->n) {
-        readI = read - l->n;
-    } else {
-        readI = read;
-    }
-    memcpy(item, &l->buffer[readI * l->z], l->z);
-    atomic_store(&l->r, next);
-    synchSendEvent();
-
-printf("Rtrue %d%d->%d%d\n", read, write, next, write);
-    return true;
+    return !empty;
 }
 
-static int lastRead = -1;
-static int lastWrite = -1;
 void *synchListFront(SynchList const *sl) {
     List *l = (List *)sl;
     int write = atomic_load(&l->w);

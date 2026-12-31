@@ -16,21 +16,21 @@ send(buffer, 20)
 print receive(buffer)  // expect: hello
 print receive(buffer)  // expect: true
 print receive(buffer)  // expect: 20
-overflow = share(buffer, 0x30)      // 48
+overflow = share(buffer, 30)
 print overflow         // expect: false
-overflow = share(buffer, 0x40)      // 64
+overflow = share(buffer, 40)
 print overflow         // expect: false
-overflow = share(buffer, 0x50)      // 80
+overflow = share(buffer, 50)
 print overflow         // expect: false
-overflow = share(buffer, 0x60)      // 96
+overflow = share(buffer, 60)
 print overflow         // expect: true
-overflow = share(buffer, 0x70)
+overflow = share(buffer, 70)
 print overflow         // expect: true
-overflow = share(buffer, 0x80)
+overflow = share(buffer, 80)
 print overflow         // expect: true
-overflow = share(buffer, 0x90)
+overflow = share(buffer, 90)
 print overflow         // expect: true
-print cpeek(buffer)    // expect: 112
-print receive(buffer)  // expect: 112
-print receive(buffer)  // expect: 128
-print receive(buffer)  // expect: 144
+print cpeek(buffer)    // expect: 70
+print receive(buffer)  // expect: 70
+print receive(buffer)  // expect: 80
+print receive(buffer)  // expect: 90
